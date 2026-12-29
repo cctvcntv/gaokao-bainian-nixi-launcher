@@ -790,7 +790,7 @@ namespace BainianLauncher
         }
 
         /// <summary>目录移动重试：规避杀毒/索引器短暂占用导致的“访问被拒绝”。</summary>
-        private static void MoveDirRetry(string src, string dst)
+        public static void MoveDirRetry(string src, string dst)
         {
             Exception last = null;
             for (int i = 0; i < 15; i++)
@@ -807,7 +807,7 @@ namespace BainianLauncher
             throw last ?? new IOException("目录移动失败：" + src);
         }
 
-        private static void DeleteDirRetry(string dir)
+        public static void DeleteDirRetry(string dir)
         {
             for (int i = 0; i < 15; i++)
             {

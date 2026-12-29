@@ -328,6 +328,32 @@ namespace BainianLauncher
                 allOk &= AddTest(tests, "码云 Release 解析、exe 资产选择与校验清单解析", parseOk,
                     "tag=v1.6.0，选择资产 " + parsedRel.AssetName + "，SHA256SUMS → sha256 " + (parsedSha.Length > 16 ? parsedSha.Substring(0, 16) + "…" : parsedSha) + "，网页 JSON 回退解析=" + webOk, 0);
 
+                // 仅提供免安装便携包（无 exe 安装器）的发布：应选中 Portable.zip 并排除码云自动生成的源码归档
+                Dictionary<string, object> portableSample = new Dictionary<string, object>();
+                portableSample["tag_name"] = "v1.4.0";
+                portableSample["body"] = "便携版更新说明";
+                portableSample["created_at"] = "2026-12-29T23:00:00+08:00";
+                object[] portableAssets = new object[5];
+                Dictionary<string, object> pa1 = new Dictionary<string, object>();
+                pa1["name"] = "INSTALL.md"; pa1["browser_download_url"] = "https://example.invalid/INSTALL.md";
+                Dictionary<string, object> pa2 = new Dictionary<string, object>();
+                pa2["name"] = "SHA256SUMS.txt"; pa2["browser_download_url"] = "https://example.invalid/SHA256SUMS.txt";
+                Dictionary<string, object> pa3 = new Dictionary<string, object>();
+                pa3["name"] = "BainianNixi-English-v1.4.0-Portable.zip"; pa3["browser_download_url"] = "https://example.invalid/BainianNixi-English-v1.4.0-Portable.zip";
+                Dictionary<string, object> pa4 = new Dictionary<string, object>();
+                pa4["name"] = "v1.4.0.zip"; pa4["browser_download_url"] = "https://example.invalid/archive/v1.4.0.zip";
+                Dictionary<string, object> pa5 = new Dictionary<string, object>();
+                pa5["name"] = "v1.4.0.tar.gz"; pa5["browser_download_url"] = "https://example.invalid/archive/v1.4.0.tar.gz";
+                portableAssets[0] = pa1; portableAssets[1] = pa2; portableAssets[2] = pa3; portableAssets[3] = pa4; portableAssets[4] = pa5;
+                portableSample["assets"] = portableAssets;
+                UpdateRelease portableRel = UpdateService.ParseGiteeRelease(portableSample);
+                bool portableParseOk = portableRel.Version == "1.4.0" && portableRel.AssetKind == "zip"
+                    && portableRel.AssetName == "BainianNixi-English-v1.4.0-Portable.zip"
+                    && portableRel.Url.EndsWith("BainianNixi-English-v1.4.0-Portable.zip")
+                    && portableRel.ChecksumsUrl.EndsWith("SHA256SUMS.txt");
+                allOk &= AddTest(tests, "码云便携包发行版解析（无 exe 时回退 Portable.zip）", portableParseOk,
+                    "tag=v1.4.0，类型=" + portableRel.AssetKind + "，选择资产 " + portableRel.AssetName + "，已排除源码归档 v1.4.0.zip", 0);
+
                 UpdateService us = new UpdateService(core);
                 string prevFeed = core.Config.UpdateFeed;
                 TinyHttpServer mockServer = null;
@@ -343,9 +369,44 @@ namespace BainianLauncher
                     byte[] mockBytes = File.ReadAllBytes(mockExe);
                     string mockSha = LauncherCore.Sha256File(mockExe);
 
+                    // 生成模拟便携包：复制语文离线包并把包内 package.json 版本改为 9.9.9
+                    string mockPortablePath = Path.Combine(Path.GetTempPath(), "bn-mock-portable-" + Guid.NewGuid().ToString("N") + ".zip");
+                    string chineseFile = "chinese-1.0.0.zip";
+                    try
+                    {
+                        SourceManifest lm = LauncherCore.ParseManifest(File.ReadAllText(Path.Combine(core.LocalSourceDir, "manifest.json"), Encoding.UTF8));
+                        SourceEntry ce;
+                        if (lm.Subjects.TryGetValue("chinese", out ce) && !string.IsNullOrEmpty(ce.File)) chineseFile = ce.File;
+                    }
+                    catch { }
+                    File.Copy(Path.Combine(core.LocalSourceDir, chineseFile), mockPortablePath, true);
+                    using (ZipArchive za = ZipFile.Open(mockPortablePath, ZipArchiveMode.Update))
+                    {
+                        ZipArchiveEntry pe = za.GetEntry("package.json");
+                        if (pe == null) throw new Exception("模拟便携包缺少 package.json");
+                        string pjText;
+                        using (StreamReader sr = new StreamReader(pe.Open(), Encoding.UTF8)) pjText = sr.ReadToEnd();
+                        pe.Delete();
+                        Dictionary<string, object> pj = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(pjText);
+                        pj["version"] = "9.9.9";
+                        ZipArchiveEntry ne = za.CreateEntry("package.json");
+                        using (StreamWriter sw = new StreamWriter(ne.Open(), new UTF8Encoding(false))) sw.Write(new JavaScriptSerializer().Serialize(pj));
+                    }
+                    byte[] mockPortableBytes = File.ReadAllBytes(mockPortablePath);
+                    string mockPortableSha = LauncherCore.Sha256File(mockPortablePath);
+
                     JavaScriptSerializer js = new JavaScriptSerializer();
                     Dictionary<string, object> feedRoot = new Dictionary<string, object>();
                     Dictionary<string, object> feedSubs = new Dictionary<string, object>();
+
+                    Dictionary<string, object> cEntry = new Dictionary<string, object>();
+                    cEntry["version"] = "9.9.9";
+                    cEntry["notes"] = "自测模拟便携包新版本";
+                    cEntry["name"] = "BainianNixi-Chinese-v9.9.9-Portable.zip";
+                    cEntry["url"] = "/mock-chinese-portable.zip";
+                    cEntry["size"] = mockPortableBytes.Length;
+                    cEntry["sha256"] = mockPortableSha;
+                    feedSubs["chinese"] = cEntry;
 
                     Dictionary<string, object> mExe = new Dictionary<string, object>();
                     mExe["name"] = "mock-math-setup-v9.9.9.exe";
@@ -373,22 +434,32 @@ namespace BainianLauncher
                     Dictionary<string, byte[]> routes = new Dictionary<string, byte[]>();
                     routes["/feed.json"] = Encoding.UTF8.GetBytes(js.Serialize(feedRoot));
                     routes["/mock-subject-installer.exe"] = mockBytes;
+                    routes["/mock-chinese-portable.zip"] = mockPortableBytes;
                     mockServer = new TinyHttpServer(routes);
                     core.Config.UpdateFeed = "http://127.0.0.1:" + mockServer.Port + "/feed.json";
 
                     bool checkOk = us.Check(true);
                     SubjectRuntime mathRt = null;
                     SubjectRuntime engRt = null;
+                    SubjectRuntime chiRt = null;
                     foreach (SubjectRuntime rt in core.Subjects)
                     {
                         if (rt.Def.Key == "math") mathRt = rt;
                         if (rt.Def.Key == "english") engRt = rt;
+                        if (rt.Def.Key == "chinese") chiRt = rt;
                     }
                     bool found = checkOk && mathRt != null && engRt != null && mathRt.UpdateAvailable && engRt.UpdateAvailable
                         && mathRt.UpdateVersion == "9.9.9" && mathRt.UpdateUrl.EndsWith("/mock-subject-installer.exe")
                         && mathRt.UpdateSize == mockBytes.Length && mathRt.UpdateSha256 == mockSha;
                     allOk &= AddTest(tests, "启动检查发现新版本（模拟更新源）", found,
                         "math / english 均发现 v9.9.9；资产 URL、大小与 SHA256 解析正确=" + found, 0);
+
+                    bool portableFound = checkOk && chiRt != null && chiRt.UpdateAvailable && chiRt.UpdateKind == "zip"
+                        && chiRt.UpdateVersion == "9.9.9" && chiRt.UpdateAssetName.EndsWith("-Portable.zip")
+                        && chiRt.UpdateSize == mockPortableBytes.Length && chiRt.UpdateSha256 == mockPortableSha;
+                    allOk &= AddTest(tests, "启动检查发现便携包新版本（模拟更新源）", portableFound,
+                        "chinese 发现 v9.9.9 便携包，类型=" + (chiRt != null ? chiRt.UpdateKind : "?") + "，资产=" + (chiRt != null ? chiRt.UpdateAssetName : "?")
+                        + "，大小=" + (chiRt != null ? chiRt.UpdateSize : 0) + "，SHA256 前 12 位=" + (chiRt != null && chiRt.UpdateSha256 != null && chiRt.UpdateSha256.Length >= 12 ? chiRt.UpdateSha256.Substring(0, 12) : ""), 0);
 
                     string upErr = null;
                     bool upOk = found && us.UpdateSync(mathRt, out upErr);
@@ -397,6 +468,36 @@ namespace BainianLauncher
                         && LauncherCore.ReadPackageVersion(mathRt.InstallDir) == "9.9.9";
                     allOk &= AddTest(tests, "下载、校验并静默安装新版本 exe", upCheck,
                         "math v1.5.1 → v" + mathVerAfter + (upErr != null ? "（" + upErr + "）" : "，安装后状态 Stopped、更新标记清除"), 0);
+
+                    // 便携包（zip）原地升级端到端：保留 app.db 与 uploads 用户数据
+                    string chiVerBefore = chiRt != null ? (chiRt.InstalledVersion ?? "") : "";
+                    string sentinelDir = chiRt != null ? Path.Combine(chiRt.InstallDir, "data", "uploads") : "";
+                    string sentinelFile = sentinelDir.Length > 0 ? Path.Combine(sentinelDir, "bn-selftest-sentinel.txt") : "";
+                    string dbBefore = "";
+                    bool dbExisted = chiRt != null && File.Exists(Path.Combine(chiRt.InstallDir, "data", "app.db"));
+                    if (dbExisted) dbBefore = LauncherCore.Sha256File(Path.Combine(chiRt.InstallDir, "data", "app.db"));
+                    if (sentinelFile.Length > 0)
+                    {
+                        Directory.CreateDirectory(sentinelDir);
+                        File.WriteAllText(sentinelFile, "keep-me-" + Guid.NewGuid().ToString("N"), Encoding.UTF8);
+                    }
+                    string pErr = null;
+                    bool pOk = portableFound && us.UpdateSync(chiRt, out pErr);
+                    string chiVerAfter = chiRt != null ? (chiRt.InstalledVersion ?? "") : "";
+                    bool pVersionOk = pOk && chiVerAfter == "9.9.9" && !chiRt.UpdateAvailable && chiRt.Status == SubjectStatus.Stopped
+                        && LauncherCore.ReadPackageVersion(chiRt.InstallDir) == "9.9.9";
+                    bool pSentinelOk = sentinelFile.Length > 0 && File.Exists(sentinelFile) && File.ReadAllText(sentinelFile, Encoding.UTF8).StartsWith("keep-me-");
+                    bool pDbOk = true;
+                    if (dbExisted)
+                    {
+                        string dbAfter = Path.Combine(chiRt.InstallDir, "data", "app.db");
+                        pDbOk = File.Exists(dbAfter) && LauncherCore.Sha256File(dbAfter) == dbBefore;
+                    }
+                    string markerPath = chiRt != null ? Path.Combine(chiRt.InstallDir, ".bainian-app.json") : "";
+                    bool pMarkerOk = markerPath.Length > 0 && File.Exists(markerPath) && File.ReadAllText(markerPath, Encoding.UTF8).IndexOf("\"portable\"", StringComparison.Ordinal) >= 0;
+                    allOk &= AddTest(tests, "下载、校验并升级免安装便携包（zip 原地升级）", pVersionOk && pSentinelOk && pDbOk && pMarkerOk,
+                        "chinese v" + chiVerBefore + " → v" + chiVerAfter + (pErr != null ? "（" + pErr + "）" : "")
+                        + "，版本校验=" + pVersionOk + "，uploads 文件保留=" + pSentinelOk + "，app.db 保持不变=" + pDbOk + "（存在=" + dbExisted + "），便携标记=" + pMarkerOk, 0);
 
                     string badErr = null;
                     string engVerBefore = engRt != null ? (engRt.InstalledVersion ?? "") : "";
@@ -408,9 +509,14 @@ namespace BainianLauncher
 
                     core.Config.UpdateFeed = prevFeed;
                     bool restoreOk = mathRt != null && core.InstallSync(mathRt);
+                    bool restoreChiOk = chiRt != null && core.InstallSync(chiRt);
                     us.ClearUpdateState();
-                    bool restoreCheck = restoreOk && mathRt.Installed && mathRt.InstalledVersion == "1.5.1";
-                    allOk &= AddTest(tests, "更新验证后恢复离线包版本", restoreCheck, "math 已恢复为离线包版本 v" + (mathRt != null ? mathRt.InstalledVersion : "?"), 0);
+                    bool restoreCheck = restoreOk && restoreChiOk && mathRt.Installed && mathRt.InstalledVersion == "1.5.1"
+                        && chiRt.Installed && chiRt.InstalledVersion == chiVerBefore;
+                    allOk &= AddTest(tests, "更新验证后恢复离线包版本", restoreCheck,
+                        "math 已恢复为离线包版本 v" + (mathRt != null ? mathRt.InstalledVersion : "?")
+                        + "，chinese 已恢复为离线包版本 v" + (chiRt != null ? chiRt.InstalledVersion : "?"), 0);
+                    try { if (File.Exists(mockPortablePath)) File.Delete(mockPortablePath); } catch { }
                     }
                 }
                 catch (Exception ex)

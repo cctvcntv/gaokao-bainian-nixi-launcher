@@ -205,8 +205,8 @@ namespace BainianLauncher
             string title = n > 0 ? ("发现 " + n + " 门学科新版本") : "全部学科已是最新";
             Theme.DrawText(g, title, Theme.FDialogTitle, Theme.Ink, new RectangleF(d.X + 86, d.Y + 18, 440, 30), StringAlignment.Near, StringAlignment.Center);
             string sub;
-            if (n > 0) sub = "获取最新安装包并自动静默安装，原有学习数据完整保留。";
-            else sub = "当前没有可更新的学科安装包，可以安心开始今天的学习。";
+            if (n > 0) sub = "获取最新版本并自动安装（安装包或便携包），原有学习数据完整保留。";
+            else sub = "当前没有可更新的学科版本，可以安心开始今天的学习。";
             Theme.DrawText(g, sub, Theme.FSettingsSub, Theme.Muted, new RectangleF(d.X + 86, d.Y + 48, 470, 20), StringAlignment.Near, StringAlignment.Center);
 
             // 更新源与检查时间

@@ -15,11 +15,19 @@ $icon = Join-Path $root 'build\app.ico'
 $outBase = Join-Path $root 'build\gitee-release'
 
 $subjects = @(
-  @{ Key = 'chinese';   Name = '语文'; Port = 8792; Version = '1.0.0'; En = 'Chinese' },
-  @{ Key = 'english';   Name = '英语'; Port = 8789; Version = '1.2.0'; En = 'English' },
-  @{ Key = 'history';   Name = '历史'; Port = 8793; Version = '1.0.0'; En = 'History' },
-  @{ Key = 'geography'; Name = '地理'; Port = 8794; Version = '1.0.0'; En = 'Geography' }
+  @{ Key = 'chinese';   Name = '语文'; Port = 8792; En = 'Chinese' },
+  @{ Key = 'english';   Name = '英语'; Port = 8789; En = 'English' },
+  @{ Key = 'history';   Name = '历史'; Port = 8793; En = 'History' },
+  @{ Key = 'geography'; Name = '地理'; Port = 8794; En = 'Geography' }
 )
+$manifestPath = Join-Path $root '源\manifest.json'
+if (-not (Test-Path -LiteralPath $manifestPath)) { throw '缺少 源\manifest.json，请先运行 tools\build.ps1' }
+$manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($s in $subjects) {
+  $entry = $manifest.subjects.PSObject.Properties[$s.Key]
+  if (-not $entry -or -not $entry.Value) { throw "manifest 缺少学科 $($s.Key)" }
+  $s.Version = [string]$entry.Value.version
+}
 
 $launcherTemplate = @'
 using System;
@@ -142,7 +150,7 @@ http://127.0.0.1:$($s.Port)
 本便携版不注册系统服务。关闭所有浏览器标签后，可在任务管理器中结束本目录下的 node.exe 进程。
 
 五、系统要求
-Windows 10/11 x64，无需安装 Node.js 或其它依赖，所有运行环境均已内置。
+Windows 10/11 x64（Windows 7 SP1 兼容模式），无需安装 Node.js 或其它依赖，所有运行环境均已内置。
 
 六、校验
 发布页附带 SHA256SUMS.txt，可用于核对压缩包完整性。
@@ -150,12 +158,18 @@ Windows 10/11 x64，无需安装 Node.js 或其它依赖，所有运行环境均
   [System.IO.File]::WriteAllText((Join-Path $stage '使用说明.txt'), $readme, (New-Object System.Text.UTF8Encoding($true)))
 
   $outDir = Join-Path $outBase $key
+  if (Test-Path -LiteralPath $outDir) {
+    Get-ChildItem -LiteralPath $outDir -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+  }
   New-Item -ItemType Directory -Path $outDir -Force | Out-Null
   $zipName = "BainianNixi-$($s.En)-v$ver-Portable.zip"
   $zipPath = Join-Path $outDir $zipName
   if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
   [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
   [System.IO.File]::WriteAllText((Join-Path $outDir 'INSTALL.md'), $readme, (New-Object System.Text.UTF8Encoding($false)))
+  $zipSha = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+  $mdSha = (Get-FileHash -LiteralPath (Join-Path $outDir 'INSTALL.md') -Algorithm SHA256).Hash.ToLowerInvariant()
+  [System.IO.File]::WriteAllText((Join-Path $outDir 'SHA256SUMS.txt'), ("$zipSha  $zipName`n$mdSha  INSTALL.md`n"), (New-Object System.Text.UTF8Encoding($false)))
 
   Remove-Item -LiteralPath $work -Recurse -Force
   $z = Get-Item -LiteralPath $zipPath

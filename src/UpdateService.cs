@@ -23,6 +23,7 @@ namespace BainianLauncher
         public string Sha256 = "";
         public string PublishedAt = "";
         public string ChecksumsUrl = "";
+        public string AssetKind = ""; // "exe"：独立安装器；"zip"：免安装便携包
         public bool NoRelease;
         public string Error = "";
     }
@@ -36,6 +37,7 @@ namespace BainianLauncher
         public const string GiteeOwner = "my2021eof";
         public const string GiteeRepoPrefix = "gaokao-bainian-nixi-";
         private const int CacheTtlHours = 12;
+        private const int CacheRecheckMinutes = 1; // 启动时超过该间隔即重新联网检查，避免旧缓存掩盖刚发布的新版本
         private const int HttpTimeoutMs = 10000;
         private const int MetaTimeoutMs = 8000;
 
@@ -50,6 +52,7 @@ namespace BainianLauncher
         private volatile string _lastCheckMessage = "";
         private volatile string _sourceDesc = "码云 Releases";
         private DateTime _lastCheckTime = DateTime.MinValue;
+        private DateTime _cacheCheckedAtUtc = DateTime.MinValue;
 
         public bool Checking { get { return _checking; } }
         public int PromptGeneration { get { return _promptGeneration; } }
@@ -163,8 +166,9 @@ namespace BainianLauncher
             {
                 _sourceDesc = IsCustomFeed ? "自定义更新源" : "码云 Releases";
                 bool cacheUsable = LoadCacheIfFresh();
+                bool cacheJustChecked = cacheUsable && (DateTime.UtcNow - _cacheCheckedAtUtc).TotalMinutes < CacheRecheckMinutes;
                 bool ok = true;
-                if (forceNetwork || !cacheUsable)
+                if (forceNetwork || !cacheJustChecked)
                 {
                     bool fetched = IsCustomFeed ? FetchCustomFeed() : FetchGiteeAll();
                     ok = fetched;
@@ -181,7 +185,7 @@ namespace BainianLauncher
                 _lastCheckOk = ok || (cacheUsable && _remote.Count > 0);
                 _lastCheckMessage = ok ? "检查完成" : "检查更新失败（请检查网络连接）";
                 _lastCheckTime = DateTime.Now;
-                AppEnv.Log("UPDATE_CHECK {0} force={1} source={2} updates={3}", ok ? "OK" : "FAIL", forceNetwork, _sourceDesc, UpdateAvailableCount);
+                AppEnv.Log("UPDATE_CHECK {0} force={1} cacheJustChecked={2} source={3} updates={4}", ok ? "OK" : "FAIL", forceNetwork, cacheJustChecked, _sourceDesc, UpdateAvailableCount);
                 return ok;
             }
             catch (Exception ex)
@@ -379,6 +383,8 @@ namespace BainianLauncher
             }
             Dictionary<string, object> fallback = null;
             Dictionary<string, object> preferred = null;
+            Dictionary<string, object> zipPreferred = null;
+            Dictionary<string, object> zipFallback = null;
             Dictionary<string, object> sums = null;
             foreach (object o in assets)
             {
@@ -391,17 +397,38 @@ namespace BainianLauncher
                     if (sums == null) sums = a;
                     continue;
                 }
-                if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
-                string lower = name.ToLowerInvariant();
-                if (fallback == null) fallback = a;
-                if (preferred == null && (lower.IndexOf("setup") >= 0 || lower.IndexOf("install") >= 0 || name.IndexOf("安装", StringComparison.Ordinal) >= 0))
+                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    preferred = a;
+                    string lower = name.ToLowerInvariant();
+                    if (fallback == null) fallback = a;
+                    if (preferred == null && (lower.IndexOf("setup") >= 0 || lower.IndexOf("install") >= 0 || name.IndexOf("安装", StringComparison.Ordinal) >= 0))
+                    {
+                        preferred = a;
+                    }
+                    continue;
+                }
+                // 免安装便携包（语文/英语/历史/地理等无独立 exe 安装器的学科）
+                if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 排除码云/GitHub 自动生成的源码归档（如 v1.2.0.zip）
+                    if (Regex.IsMatch(name, @"^v?\d+(?:\.\d+)+\.zip$", RegexOptions.IgnoreCase)) continue;
+                    if (zipFallback == null) zipFallback = a;
+                    if (zipPreferred == null && (name.IndexOf("Portable", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("便携", StringComparison.Ordinal) >= 0 || name.IndexOf("update-", StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        zipPreferred = a;
+                    }
                 }
             }
             Dictionary<string, object> pick = preferred ?? fallback;
+            string kind = "exe";
+            if (pick == null)
+            {
+                pick = zipPreferred ?? zipFallback;
+                kind = "zip";
+            }
             if (pick != null)
             {
+                rel.AssetKind = kind;
                 rel.AssetName = GetStr(pick, "name");
                 rel.Url = GetStr(pick, "browser_download_url");
                 rel.Size = GetLong(pick, "size");
@@ -412,9 +439,16 @@ namespace BainianLauncher
             }
             else
             {
-                rel.Error = "发布中未找到 exe 安装包";
+                rel.Error = "发布中未找到 exe 安装包或便携包";
             }
             if (sums != null) rel.ChecksumsUrl = GetStr(sums, "browser_download_url");
+        }
+
+        /// <summary>据资产文件名推断类型：zip 视为便携包，其余视为 exe 安装器。</summary>
+        private static string InferKind(string assetName)
+        {
+            if (!string.IsNullOrEmpty(assetName) && assetName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return "zip";
+            return "exe";
         }
 
         /// <summary>解析 SHA256SUMS.txt，返回指定资产对应的 SHA256（未找到返回空串）。</summary>
@@ -565,6 +599,7 @@ namespace BainianLauncher
                     }
                     rel.Url = url;
                     rel.AssetName = name.Length > 0 ? name : Path.GetFileName(url.Replace('/', Path.DirectorySeparatorChar));
+                    rel.AssetKind = InferKind(rel.AssetName.Length > 0 ? rel.AssetName : url);
                     rel.Size = size;
                     rel.Sha256 = sha.Trim().ToLowerInvariant();
                     if (rel.Version.Length == 0 || rel.Url.Length == 0) rel.NoRelease = true;
@@ -599,6 +634,7 @@ namespace BainianLauncher
                 }
                 DateTime checkedAt;
                 if (!DateTime.TryParse(GetStr(root, "checkedAt"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out checkedAt)) return false;
+                _cacheCheckedAtUtc = checkedAt;
                 object relsObj;
                 Dictionary<string, object> rels = null;
                 if (root.TryGetValue("releases", out relsObj)) rels = relsObj as Dictionary<string, object>;
@@ -611,6 +647,8 @@ namespace BainianLauncher
                     rel.Version = GetStr(e, "version");
                     rel.Notes = GetStr(e, "notes");
                     rel.AssetName = GetStr(e, "assetName");
+                    rel.AssetKind = GetStr(e, "kind");
+                    if (rel.AssetKind.Length == 0) rel.AssetKind = InferKind(rel.AssetName);
                     rel.Url = GetStr(e, "url");
                     rel.Size = GetLong(e, "size");
                     rel.Sha256 = GetStr(e, "sha256");
@@ -645,6 +683,7 @@ namespace BainianLauncher
                     e["version"] = rel.Version ?? "";
                     e["notes"] = rel.Notes ?? "";
                     e["assetName"] = rel.AssetName ?? "";
+                    e["kind"] = rel.AssetKind ?? "";
                     e["url"] = rel.Url ?? "";
                     e["size"] = rel.Size;
                     e["sha256"] = rel.Sha256 ?? "";
@@ -684,6 +723,7 @@ namespace BainianLauncher
                 rt.UpdateVersion = rel.Version;
                 rt.UpdateNotes = rel.Notes ?? "";
                 rt.UpdateAssetName = rel.AssetName ?? "";
+                rt.UpdateKind = rel.AssetKind.Length > 0 ? rel.AssetKind : InferKind(rel.AssetName ?? "");
                 rt.UpdateUrl = rel.Url ?? "";
                 rt.UpdateSize = rel.Size;
                 rt.UpdateSha256 = rel.Sha256 ?? "";
@@ -701,6 +741,7 @@ namespace BainianLauncher
                 rt.UpdateVersion = "";
                 rt.UpdateNotes = "";
                 rt.UpdateAssetName = "";
+                rt.UpdateKind = "";
                 rt.UpdateUrl = "";
                 rt.UpdateSize = 0;
                 rt.UpdateSha256 = "";
@@ -757,7 +798,9 @@ namespace BainianLauncher
                 error = "该学科正在更新中";
                 return false;
             }
-            string tempExe = Path.Combine(Path.GetTempPath(), "bn-update-" + rt.Def.Key + "-" + Guid.NewGuid().ToString("N") + ".exe");
+            string kind = !string.IsNullOrEmpty(rt.UpdateKind) ? rt.UpdateKind : InferKind(!string.IsNullOrEmpty(rt.UpdateAssetName) ? rt.UpdateAssetName : rt.UpdateUrl);
+            bool portable = string.Equals(kind, "zip", StringComparison.OrdinalIgnoreCase);
+            string tempExe = Path.Combine(Path.GetTempPath(), "bn-update-" + rt.Def.Key + "-" + Guid.NewGuid().ToString("N") + (portable ? ".zip" : ".exe"));
             try
             {
                 rt.UpdatePhase = 1;
@@ -775,7 +818,7 @@ namespace BainianLauncher
                     _core.StopSync(rt, out stopErr);
                 }
 
-                AppEnv.Log("UPDATE_BEGIN {0} target=v{1} url={2}", rt.Def.Key, wantVersion, url);
+                AppEnv.Log("UPDATE_BEGIN {0} target=v{1} kind={2} url={3}", rt.Def.Key, wantVersion, portable ? "portable" : "exe", url);
                 DownloadUpdate(url, tempExe, rt);
                 rt.UpdateProgress = 82;
                 rt.UpdateStage = "正在校验安装包…";
@@ -785,7 +828,8 @@ namespace BainianLauncher
                 rt.UpdateProgress = 86;
                 rt.UpdateStage = "正在安装新版…";
                 string targetDir = string.IsNullOrEmpty(rt.InstallDir) ? Path.Combine(_core.InstallRoot, rt.Def.Key) : rt.InstallDir;
-                RunInstallerWithFallback(tempExe, rt, targetDir, wantVersion);
+                if (portable) InstallPortableZip(tempExe, rt, targetDir, wantVersion);
+                else RunInstallerWithFallback(tempExe, rt, targetDir, wantVersion);
 
                 string installedVer = LauncherCore.ReadPackageVersion(targetDir);
                 if (installedVer.Length == 0 || CompareVersions(installedVer, wantVersion) < 0)
@@ -973,6 +1017,149 @@ namespace BainianLauncher
             string cur = LauncherCore.ReadPackageVersion(targetDir);
             string reason = lastEx != null ? lastEx.Message : ("退出码 " + lastCode + "，当前版本 v" + (cur.Length == 0 ? "?" : cur));
             throw new Exception("新版本安装程序未能完成更新（" + reason + "）");
+        }
+
+        // ------------------------------------------------------------------ 便携包（zip）原地升级
+
+        /// <summary>
+        /// 安装免安装便携包（zip）：安全解压到暂存目录 → 校验包内版本与关键文件 → 合并保留原学习数据
+        /// （data\app.db*、data\uploads、uploads、backups）→ 原子换目录（旧目录备份，失败回滚）。
+        /// </summary>
+        private void InstallPortableZip(string zipPath, SubjectRuntime rt, string targetDir, string wantVersion)
+        {
+            string parent = Path.GetDirectoryName(targetDir.TrimEnd('\\'));
+            if (string.IsNullOrEmpty(parent)) parent = Path.GetTempPath();
+            Directory.CreateDirectory(parent);
+            string staging = Path.Combine(parent, ".staging-" + rt.Def.Key + "-upd-" + Guid.NewGuid().ToString("N"));
+            string backup = null;
+            bool movedOld = false;
+            try
+            {
+                AppEnv.Log("UPDATE_PORTABLE_BEGIN {0} zip={1} target={2}", rt.Def.Key, Path.GetFileName(zipPath), targetDir);
+                LauncherCore.ExtractZipSafe(zipPath, staging, delegate(long done, long total, int idx, int count, string rel)
+                {
+                    double ratio = total > 0 ? Math.Min(1.0, (double)done / total) : 0;
+                    int pct = 86 + (int)(ratio * 8);
+                    if (pct > rt.UpdateProgress) rt.UpdateProgress = pct;
+                    rt.UpdateStage = "正在解压新版 … " + AppEnv.FormatBytes(done) + (total > 0 ? " / " + AppEnv.FormatBytes(total) : "");
+                });
+
+                string srcRoot = FindExtractedRoot(staging);
+                string ver = LauncherCore.ReadPackageVersion(srcRoot);
+                if (ver.Length == 0 || CompareVersions(ver, wantVersion) < 0)
+                {
+                    throw new Exception("更新包版本校验失败（包内 v" + (ver.Length == 0 ? "?" : ver) + "，期望 v" + wantVersion + "）");
+                }
+                if (!File.Exists(Path.Combine(srcRoot, "server", "index.js")) || !File.Exists(Path.Combine(srcRoot, "dist", "index.html")))
+                {
+                    throw new Exception("更新包内容不完整（缺少服务端或前端文件）");
+                }
+
+                PreserveUserData(targetDir, srcRoot);
+                rt.UpdateProgress = Math.Max(rt.UpdateProgress, 94);
+                rt.UpdateStage = "正在替换新版文件…";
+
+                if (Directory.Exists(targetDir))
+                {
+                    backup = targetDir.TrimEnd('\\') + ".old-" + DateTime.Now.ToString("yyyyMMddHHmmssfff");
+                    LauncherCore.MoveDirRetry(targetDir, backup);
+                    movedOld = true;
+                }
+                LauncherCore.MoveDirRetry(srcRoot, targetDir);
+                if (!string.Equals(Path.GetFullPath(srcRoot), Path.GetFullPath(staging), StringComparison.OrdinalIgnoreCase))
+                {
+                    try { if (Directory.Exists(staging)) LauncherCore.DeleteDirRetry(staging); } catch { }
+                }
+
+                WriteUpdateMarker(targetDir, rt, wantVersion);
+                if (backup != null) LauncherCore.DeleteDirRetry(backup);
+                rt.UpdateProgress = Math.Max(rt.UpdateProgress, 98);
+                AppEnv.Log("UPDATE_PORTABLE_OK {0} version={1} dir={2}", rt.Def.Key, ver, targetDir);
+            }
+            catch (Exception ex)
+            {
+                try { if (movedOld && backup != null && !Directory.Exists(targetDir) && Directory.Exists(backup)) LauncherCore.MoveDirRetry(backup, targetDir); } catch { }
+                try { if (Directory.Exists(staging)) LauncherCore.DeleteDirRetry(staging); } catch { }
+                AppEnv.Log("UPDATE_PORTABLE_FAIL {0}: {1}", rt.Def.Key, ex.Message);
+                throw;
+            }
+        }
+
+        private static string FindExtractedRoot(string staging)
+        {
+            if (File.Exists(Path.Combine(staging, "package.json")) && Directory.Exists(Path.Combine(staging, "server"))) return staging;
+            try
+            {
+                string[] dirs = Directory.GetDirectories(staging);
+                if (dirs.Length == 1)
+                {
+                    string inner = dirs[0];
+                    if (File.Exists(Path.Combine(inner, "package.json")) && Directory.Exists(Path.Combine(inner, "server"))) return inner;
+                }
+            }
+            catch { }
+            return staging;
+        }
+
+        private static void PreserveUserData(string targetDir, string srcRoot)
+        {
+            if (!Directory.Exists(targetDir)) return;
+            string oldData = Path.Combine(targetDir, "data");
+            if (Directory.Exists(oldData))
+            {
+                string newData = Path.Combine(srcRoot, "data");
+                Directory.CreateDirectory(newData);
+                foreach (string f in Directory.GetFiles(oldData, "app.db*"))
+                {
+                    string dst = Path.Combine(newData, Path.GetFileName(f));
+                    try { File.Copy(f, dst, true); }
+                    catch (Exception ex) { throw new Exception("保留学习数据库失败：" + ex.Message); }
+                }
+                CopyDirMerge(Path.Combine(oldData, "uploads"), Path.Combine(newData, "uploads"));
+            }
+            CopyDirMerge(Path.Combine(targetDir, "uploads"), Path.Combine(srcRoot, "uploads"));
+            CopyDirMerge(Path.Combine(targetDir, "backups"), Path.Combine(srcRoot, "backups"));
+        }
+
+        private static void CopyDirMerge(string srcDir, string dstDir)
+        {
+            if (!Directory.Exists(srcDir)) return;
+            Directory.CreateDirectory(dstDir);
+            foreach (string dir in Directory.GetDirectories(srcDir, "*", SearchOption.AllDirectories))
+            {
+                string rel = dir.Substring(srcDir.Length).TrimStart(Path.DirectorySeparatorChar);
+                Directory.CreateDirectory(Path.Combine(dstDir, rel));
+            }
+            foreach (string file in Directory.GetFiles(srcDir, "*", SearchOption.AllDirectories))
+            {
+                string rel = file.Substring(srcDir.Length).TrimStart(Path.DirectorySeparatorChar);
+                string dst = Path.Combine(dstDir, rel);
+                string pdir = Path.GetDirectoryName(dst);
+                if (!string.IsNullOrEmpty(pdir)) Directory.CreateDirectory(pdir);
+                try { File.Copy(file, dst, true); }
+                catch (Exception ex) { throw new Exception("保留学习数据失败：" + ex.Message); }
+            }
+        }
+
+        private static void WriteUpdateMarker(string targetDir, SubjectRuntime rt, string version)
+        {
+            try
+            {
+                Dictionary<string, object> m = new Dictionary<string, object>();
+                m["key"] = rt.Def.Key;
+                m["name"] = rt.Def.Name;
+                m["version"] = version ?? "";
+                m["packageName"] = rt.Def.PackageName;
+                m["installedAt"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+                m["source"] = "portable";
+                m["file"] = rt.UpdateAssetName ?? "";
+                m["sha256"] = rt.UpdateSha256 ?? "";
+                File.WriteAllText(Path.Combine(targetDir, ".bainian-app.json"), Json.Serialize(m), Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                AppEnv.Log("写入更新标记失败：" + ex.Message);
+            }
         }
 
         // ------------------------------------------------------------------ 辅助

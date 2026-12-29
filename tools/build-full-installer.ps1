@@ -49,7 +49,7 @@ Write-Output ("[suite] payload.zip 大小: " + [Math]::Round((Get-Item -LiteralP
 # 4) 编译全套安装程序（嵌入载荷与学科清单）
 $outDir = Join-Path (Split-Path -Parent $root) '安装包'
 if (-not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir -Force | Out-Null }
-$suiteVersion = '1.1.0'
+$suiteVersion = '1.1.1'
 $suiteName = "高考百日逆袭·全套安装包-v$suiteVersion.exe"
 $outExe = Join-Path $outDir $suiteName
 if (Test-Path -LiteralPath $outExe) { Remove-Item -LiteralPath $outExe -Force }

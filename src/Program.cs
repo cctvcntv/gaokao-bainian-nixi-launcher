@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("高考百日逆袭学习启动器：一键安装部署、启动/停止本地学科网站并打开学习")]
 [assembly: AssemblyCompany("乐呵")]
 [assembly: AssemblyProduct("高考百日逆袭 · 学习启动器")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 
 namespace BainianLauncher
 {
@@ -40,6 +40,14 @@ namespace BainianLauncher
                             ? args[i + 1]
                             : Path.Combine(AppEnv.AppDataDir, "updatecheck-report.json");
                         return CliTools.UpdateCheckReport(outPath);
+                    }
+                    if (args[i] == "--updateapply")
+                    {
+                        string key = i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[i + 1] : "";
+                        string outPath = i + 2 < args.Length && !args[i + 2].StartsWith("--")
+                            ? args[i + 2]
+                            : Path.Combine(AppEnv.AppDataDir, "updateapply-report.json");
+                        return CliTools.UpdateApply(key, outPath);
                     }
                     if (args[i] == "--selftest")
                     {

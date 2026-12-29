@@ -54,6 +54,7 @@ namespace BainianLauncher
         public volatile string UpdateVersion;
         public volatile string UpdateNotes;
         public volatile string UpdateAssetName;
+        public volatile string UpdateKind;     // "exe"（独立安装器）或 "zip"（免安装便携包）
         public volatile string UpdateUrl;
         public long UpdateSize;
         public volatile string UpdateSha256;

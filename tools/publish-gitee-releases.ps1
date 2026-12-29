@@ -17,15 +17,23 @@ $token = ($cred | Where-Object { $_ -like 'password=*' }) -replace '^password=',
 if ([string]::IsNullOrWhiteSpace($token)) { throw '未从 git credential 获取到 gitee.com 令牌' }
 
 $subjects = @(
-  @{ Key = 'chinese';   Name = '语文'; En = 'Chinese';   Version = '1.0.0'; Kind = 'portable' },
-  @{ Key = 'math';      Name = '数学'; En = 'Math';      Version = '1.5.1'; Kind = 'installer' },
-  @{ Key = 'english';   Name = '英语'; En = 'English';   Version = '1.2.0'; Kind = 'portable' },
-  @{ Key = 'physics';   Name = '物理'; En = 'Physics';   Version = '1.2.0'; Kind = 'installer' },
-  @{ Key = 'chemistry'; Name = '化学'; En = 'Chemistry'; Version = '1.0.0'; Kind = 'installer' },
-  @{ Key = 'biology';   Name = '生物'; En = 'Biology';   Version = '1.0.0'; Kind = 'installer' },
-  @{ Key = 'history';   Name = '历史'; En = 'History';   Version = '1.0.0'; Kind = 'portable' },
-  @{ Key = 'geography'; Name = '地理'; En = 'Geography'; Version = '1.0.0'; Kind = 'portable' }
+  @{ Key = 'chinese';   Name = '语文'; En = 'Chinese';   Kind = 'portable' },
+  @{ Key = 'math';      Name = '数学'; En = 'Math';      Kind = 'installer' },
+  @{ Key = 'english';   Name = '英语'; En = 'English';   Kind = 'portable' },
+  @{ Key = 'physics';   Name = '物理'; En = 'Physics';   Kind = 'installer' },
+  @{ Key = 'chemistry'; Name = '化学'; En = 'Chemistry'; Kind = 'installer' },
+  @{ Key = 'biology';   Name = '生物'; En = 'Biology';   Kind = 'installer' },
+  @{ Key = 'history';   Name = '历史'; En = 'History';   Kind = 'portable' },
+  @{ Key = 'geography'; Name = '地理'; En = 'Geography'; Kind = 'portable' }
 )
+$manifestPath = Join-Path $root '源\manifest.json'
+if (-not (Test-Path -LiteralPath $manifestPath)) { throw '缺少 源\manifest.json，请先运行 tools\build.ps1' }
+$manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($s in $subjects) {
+  $entry = $manifest.subjects.PSObject.Properties[$s.Key]
+  if (-not $entry -or -not $entry.Value) { throw "manifest 缺少学科 $($s.Key)" }
+  $s.Version = [string]$entry.Value.version
+}
 
 foreach ($s in $subjects) {
   if ($Only.Count -gt 0 -and ($Only -notcontains $s.Key)) { continue }
@@ -61,7 +69,8 @@ Windows 安装包与配套更新资产（与 GitHub 发行版同源，SHA256 一
 - 校验清单：SHA256SUMS.txt
 
 使用方法：解压到任意目录，双击「百日逆袭.exe」即可自动启动本地服务并打开浏览器。
-说明：本学科当前版本以免安装便携包发布，暂未提供独立 exe 安装器；后续如发布 exe 安装包，启动器将自动检测并提示更新。
+启动器「高考百日逆袭启动器」已支持检测本学科码云发行版并直接升级便携包（停止服务 → 下载校验 SHA256 → 原地升级，原有 data\app.db、uploads、backups 学习数据保留）。
+说明：本学科当前版本以免安装便携包发布，暂未提供独立 exe 安装器；如后续发布 exe 安装包，启动器会优先使用 exe 安装器更新。
 '@
   }
   $body = $body.Replace('__NAME__', $name).Replace('__TAG__', $tag).Replace('__EN__', [string]$s.En)
@@ -87,8 +96,8 @@ Windows 安装包与配套更新资产（与 GitHub 发行版同源，SHA256 一
   } else {
     Write-Output "[$key] 发行版 $tag 已存在 id=$relId"
     try {
-      $latest = Invoke-RestMethod -Uri "$base/releases/latest" -Method Get -TimeoutSec 60
-      if ($latest.tag_name -eq $tag) { $existingNames = @($latest.assets | ForEach-Object { $_.name }) }
+      $detail = Invoke-RestMethod -Uri "$base/releases/$relId?access_token=$token" -Method Get -TimeoutSec 60
+      $existingNames = @($detail.assets | ForEach-Object { $_.name })
     } catch { }
   }
 

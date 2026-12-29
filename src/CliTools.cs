@@ -74,6 +74,7 @@ namespace BainianLauncher
                     s["remoteVersion"] = rt.UpdateVersion ?? "";
                     s["updateAvailable"] = rt.UpdateAvailable;
                     s["assetName"] = rt.UpdateAssetName ?? "";
+                    s["kind"] = rt.UpdateKind ?? "";
                     s["url"] = rt.UpdateUrl ?? "";
                     s["size"] = rt.UpdateSize;
                     s["sha256"] = rt.UpdateSha256 ?? "";
@@ -87,6 +88,65 @@ namespace BainianLauncher
             catch (Exception ex)
             {
                 AppEnv.Log("UPDATECHECK_FAIL: " + ex.Message);
+                return 1;
+            }
+        }
+
+        /// <summary>真实执行一次学科更新（检查 → 下载 → 校验 → 安装），并写出结果报告。</summary>
+        public static int UpdateApply(string key, string reportPath)
+        {
+            Dictionary<string, object> root = new Dictionary<string, object>();
+            try
+            {
+                LauncherCore core = new LauncherCore();
+                UpdateService us = new UpdateService(core);
+                bool checkOk = us.Check(true);
+                root["ok"] = false;
+                root["checkOk"] = checkOk;
+                root["key"] = key ?? "";
+                root["source"] = us.SourceDescription.ToString();
+                SubjectRuntime target = null;
+                foreach (SubjectRuntime rt in core.Subjects)
+                {
+                    if (string.Equals(rt.Def.Key, key, StringComparison.OrdinalIgnoreCase)) target = rt;
+                }
+                if (target == null)
+                {
+                    root["error"] = "未知学科: " + key;
+                    WriteJson(reportPath, root);
+                    return 2;
+                }
+                string fromVersion = target.Installed ? (target.InstalledVersion ?? "") : (target.Source != null ? target.Source.Version : "");
+                root["fromVersion"] = fromVersion;
+                root["remoteVersion"] = target.UpdateVersion ?? "";
+                root["kind"] = target.UpdateKind ?? "";
+                root["assetName"] = target.UpdateAssetName ?? "";
+                root["url"] = target.UpdateUrl ?? "";
+                root["size"] = target.UpdateSize;
+                root["sha256"] = target.UpdateSha256 ?? "";
+                root["updateAvailable"] = target.UpdateAvailable;
+                if (!target.UpdateAvailable)
+                {
+                    root["error"] = "没有可更新的版本（当前 v" + fromVersion + "，远端 v" + (target.UpdateVersion ?? "") + "）";
+                    WriteJson(reportPath, root);
+                    return 1;
+                }
+                string err;
+                bool ok = us.UpdateSync(target, out err);
+                root["ok"] = ok;
+                root["error"] = err ?? "";
+                root["toVersion"] = target.InstalledVersion ?? "";
+                root["status"] = target.Status.ToString();
+                root["updateAvailableAfter"] = target.UpdateAvailable;
+                root["installDir"] = target.InstallDir ?? "";
+                WriteJson(reportPath, root);
+                return ok ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                root["ok"] = false;
+                root["error"] = ex.Message;
+                try { WriteJson(reportPath, root); } catch { }
                 return 1;
             }
         }
