@@ -97,9 +97,12 @@ namespace BainianLauncher
             }
 
             string oldPort = Environment.GetEnvironmentVariable("PORT", EnvironmentVariableTarget.Process);
+            string oldSkip = Environment.GetEnvironmentVariable("NODE_SKIP_PLATFORM_CHECK", EnvironmentVariableTarget.Process);
             try
             {
                 Environment.SetEnvironmentVariable("PORT", port.ToString(), EnvironmentVariableTarget.Process);
+                // 跳过 Node.js 的 Windows 8.1 版本检查，配合 node.exe 导入补丁在 Windows 7 上运行
+                Environment.SetEnvironmentVariable("NODE_SKIP_PLATFORM_CHECK", "1", EnvironmentVariableTarget.Process);
 
                 STARTUPINFO si = new STARTUPINFO();
                 si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
@@ -129,6 +132,7 @@ namespace BainianLauncher
                 CloseHandle(hLog);
                 CloseHandle(hNul);
                 Environment.SetEnvironmentVariable("PORT", oldPort, EnvironmentVariableTarget.Process);
+                Environment.SetEnvironmentVariable("NODE_SKIP_PLATFORM_CHECK", oldSkip, EnvironmentVariableTarget.Process);
             }
         }
 

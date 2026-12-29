@@ -49,7 +49,9 @@ Write-Output ("[suite] payload.zip 大小: " + [Math]::Round((Get-Item -LiteralP
 # 4) 编译全套安装程序（嵌入载荷与学科清单）
 $outDir = Join-Path (Split-Path -Parent $root) '安装包'
 if (-not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir -Force | Out-Null }
-$outExe = Join-Path $outDir '高考百日逆袭·全套安装包-v1.0.0.exe'
+$suiteVersion = '1.1.0'
+$suiteName = "高考百日逆袭·全套安装包-v$suiteVersion.exe"
+$outExe = Join-Path $outDir $suiteName
 if (Test-Path -LiteralPath $outExe) { Remove-Item -LiteralPath $outExe -Force }
 
 $installerRefs = @(
@@ -79,7 +81,7 @@ if ($LASTEXITCODE -ne 0) { throw "编译全套安装程序失败，exit=$LASTEXI
 $exe = Get-Item -LiteralPath $outExe
 $sha = (Get-FileHash -LiteralPath $outExe -Algorithm SHA256).Hash.ToLowerInvariant()
 $sizeMB = [Math]::Round($exe.Length / 1MB, 2)
-Set-Content -LiteralPath (Join-Path $outDir 'SHA256SUMS-全套.txt') -Encoding ASCII -Value ("$sha  高考百日逆袭·全套安装包-v1.0.0.exe`n")
+[System.IO.File]::WriteAllText((Join-Path $outDir 'SHA256SUMS-全套.txt'), ("$sha  $suiteName`n"), (New-Object System.Text.UTF8Encoding($false)))
 Write-Output ("[suite] 全套安装包: " + $exe.FullName)
 Write-Output ("[suite] 大小: $sizeMB MB")
 Write-Output ("[suite] SHA256: $sha")

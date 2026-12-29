@@ -29,6 +29,7 @@ namespace BainianLauncher
                     s["version"] = rt.Installed ? rt.InstalledVersion : (rt.Source != null ? rt.Source.Version : "");
                     s["status"] = rt.Status.ToString();
                     s["port"] = rt.ActivePort;
+                    s["preferredPort"] = core.GetPreferredPort(rt.Def);
                     s["installDir"] = rt.InstallDir ?? "";
                     s["sourceAvailable"] = rt.SourceAvailable;
                     s["updateAvailable"] = rt.UpdateAvailable;
@@ -36,6 +37,9 @@ namespace BainianLauncher
                     list.Add(s);
                 }
                 root["subjects"] = list;
+                Dictionary<string, object> ports = new Dictionary<string, object>();
+                foreach (KeyValuePair<string, int> kv in core.Config.Ports) ports[kv.Key] = kv.Value;
+                root["ports"] = ports;
                 WriteJson(reportPath, root);
                 return 0;
             }

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T12:20:08.273Z",
+  "generatedAt": "2026-12-29T14:22:09.657Z",
   "note": "高考百日逆袭 · 学科离线安装包清单（启动器读取）",
   "subjects": {
     "chinese": {
@@ -8,9 +8,9 @@
       "packageName": "gaokao-100-chinese",
       "version": "1.0.0",
       "file": "chinese-1.0.0.zip",
-      "size": 1683721,
-      "sha256": "4e56a08fe108dd7078fdf87e9a5b5769ce9197340236661e5e0be235ab335c5b",
-      "packedAt": "2026-12-29T12:20:09.203Z"
+      "size": 1692492,
+      "sha256": "58b7715722df0a0f965c32effca10705b0f89e9511d3220c2791d6541f8ec04b",
+      "packedAt": "2026-12-29T14:22:10.649Z"
     },
     "math": {
       "name": "数学",
@@ -18,62 +18,62 @@
       "version": "1.5.1",
       "file": "math-1.5.1.zip",
       "size": 3416381,
-      "sha256": "c3a5b29c1064866cafae5527df441688f7ccb23033eff0af4509a74ba44804f2",
-      "packedAt": "2026-12-29T12:20:10.397Z"
+      "sha256": "87992ca6dba409391ef7c242b18af75cf231c0dafdcaa473b53b7e67a71c7d7d",
+      "packedAt": "2026-12-29T14:22:11.887Z"
     },
     "english": {
       "name": "英语",
       "packageName": "gaokao-100-english",
-      "version": "1.2.0",
-      "file": "english-1.2.0.zip",
-      "size": 1699046,
-      "sha256": "0b2b4991da8162e5fa75563cd59047b91e2fd2e9192e19e57b5f471bfc4ec906",
-      "packedAt": "2026-12-29T12:20:11.354Z"
+      "version": "1.3.0",
+      "file": "english-1.3.0.zip",
+      "size": 1708853,
+      "sha256": "ae5a61e0c7b6f16399bfe55a448a42da32b135b812c855b760fa39d23296592b",
+      "packedAt": "2026-12-29T14:22:12.902Z"
     },
     "physics": {
       "name": "物理",
       "packageName": "gaokao-100-physics-beijing",
       "version": "1.2.0",
       "file": "physics-1.2.0.zip",
-      "size": 3421306,
-      "sha256": "9badcc8766da6e1253b389118bf9e69ffa7f155f60663d283122eab03cdd4099",
-      "packedAt": "2026-12-29T12:20:12.541Z"
+      "size": 3421706,
+      "sha256": "51e4991ca3a0579a144f65647a59b9852580d3bfe608c1499b7febc9a116dc91",
+      "packedAt": "2026-12-29T14:22:14.312Z"
     },
     "chemistry": {
       "name": "化学",
       "packageName": "gaokao-100-chemistry",
       "version": "1.0.0",
       "file": "chemistry-1.0.0.zip",
-      "size": 3441778,
-      "sha256": "9d0a2efc9fdb7a63d50bee7d629be2e106f78c6265569c234d943f7373f197dd",
-      "packedAt": "2026-12-29T12:20:13.783Z"
+      "size": 3441857,
+      "sha256": "eae811bd9a18c45204cb60c3346d4ae4f9fb6cefec6a808b1e024acda2eb6b18",
+      "packedAt": "2026-12-29T14:22:15.559Z"
     },
     "biology": {
       "name": "生物",
       "packageName": "gaokao-100-biology",
-      "version": "1.0.0",
-      "file": "biology-1.0.0.zip",
-      "size": 3088453,
-      "sha256": "1aa1156bdd0a904b8f0742bb437e1b6ed46156d3f2167e48ecef87fb603cf04b",
-      "packedAt": "2026-12-29T12:20:14.894Z"
+      "version": "1.1.0",
+      "file": "biology-1.1.0.zip",
+      "size": 3089335,
+      "sha256": "f625712ee887bd9c630e5c4a57ffce4d69050087d7d7870f2aa9c64723cf018e",
+      "packedAt": "2026-12-29T14:22:16.783Z"
     },
     "geography": {
       "name": "地理",
       "packageName": "gaokao-100-geography",
-      "version": "1.0.0",
-      "file": "geography-1.0.0.zip",
-      "size": 1723743,
-      "sha256": "a9a0db6555a7f46a59f27cf617a62c0558ece5247b65a25aa88e11381d12b8a9",
-      "packedAt": "2026-12-29T12:20:15.811Z"
+      "version": "1.1.0",
+      "file": "geography-1.1.0.zip",
+      "size": 1731545,
+      "sha256": "c54d32a3a1da33660008846a8451f541bbd722cc8d955e665657edb1d1b174cd",
+      "packedAt": "2026-12-29T14:22:17.739Z"
     },
     "history": {
       "name": "历史",
       "packageName": "gaokao-100-history",
-      "version": "1.0.0",
-      "file": "history-1.0.0.zip",
-      "size": 1713766,
-      "sha256": "959d080fdbcc34e57460ab1b9783998c1385bcf8fcc2ac2f1330774b4d887b33",
-      "packedAt": "2026-12-29T12:20:16.736Z"
+      "version": "1.1.0",
+      "file": "history-1.1.0.zip",
+      "size": 1721562,
+      "sha256": "f9bac2d63dfd30cbee9d0724d72fc4e6f6c0655e433394119f3357faf2d3476e",
+      "packedAt": "2026-12-29T14:22:18.771Z"
     }
   }
 }

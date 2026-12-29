@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("高考百日逆袭学习启动器：一键安装部署、启动/停止本地学科网站并打开学习")]
 [assembly: AssemblyCompany("乐呵")]
 [assembly: AssemblyProduct("高考百日逆袭 · 学习启动器")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace BainianLauncher
 {

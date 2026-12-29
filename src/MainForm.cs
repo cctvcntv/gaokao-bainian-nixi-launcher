@@ -147,6 +147,7 @@ namespace BainianLauncher
                 fp = fp * 31 + (int)st;
                 fp = fp * 31 + (rt.Installed ? 1 : 0);
                 fp = fp * 31 + rt.ActivePort;
+                fp = fp * 31 + _core.GetPreferredPort(rt.Def);
                 fp = fp * 31 + rt.Progress;
                 fp = fp * 31 + (rt.SizeText ?? "").GetHashCode();
                 fp = fp * 31 + (rt.SourceAvailable ? 1 : 0);
@@ -505,7 +506,7 @@ namespace BainianLauncher
             if (rt.Installed)
             {
                 string ver = string.IsNullOrEmpty(rt.InstalledVersion) ? "1.0.0" : rt.InstalledVersion;
-                int port = rt.ActivePort > 0 ? rt.ActivePort : rt.Def.Ports[0];
+                int port = rt.ActivePort > 0 ? rt.ActivePort : _core.GetPreferredPort(rt.Def);
                 return "v" + ver + " · 本地端口 " + port;
             }
             SourceEntry e = rt.Source;
@@ -826,7 +827,7 @@ namespace BainianLauncher
         {
             if (string.IsNullOrEmpty(key)) return false;
             if (key == "win-close" || key == "win-min" || key == "link-dir" || key == "link-settings" || key == "link-update") return true;
-            if (key == "settings-save" || key == "settings-cancel" || key == "settings-browse" || key == "settings-close") return true;
+            if (key == "settings-save" || key == "settings-cancel" || key == "settings-browse" || key == "settings-close" || key == "settings-ports-reset") return true;
             if (key.StartsWith("upd:")) return true;
             if (key.StartsWith("subj:"))
             {
@@ -909,6 +910,7 @@ namespace BainianLauncher
             if (key == "link-settings") { OpenSettingsModal(); return; }
             if (key.StartsWith("upd:")) { ExecuteUpdateAction(key); return; }
             if (key == "settings-toggle") { _settingsCheckUpdates = !_settingsCheckUpdates; Invalidate(); return; }
+            if (key == "settings-ports-reset") { ResetPortsToDefault(); return; }
             if (key == "settings-save") { SaveSettings(); return; }
             if (key == "settings-cancel" || key == "settings-close" || key == "modal-dim") { CloseSettingsModal(); return; }
             if (key == "settings-browse") { BrowseSourceDir(); return; }

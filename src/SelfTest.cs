@@ -59,6 +59,24 @@ namespace BainianLauncher
                 bool normOk = norm == "http://192.168.1.5:8799/" && LauncherCore.ManifestUrl(norm) == "http://192.168.1.5:8799/manifest.json";
                 allOk &= AddTest(tests, "HTTP 安装源地址归一化", normOk, norm + " → " + LauncherCore.ManifestUrl(norm), 0);
 
+                // 学科端口配置校验（范围、覆盖生效、备用端口与恢复默认）
+                int prevMathPref = core.GetPreferredPort(core.Subjects[1].Def);
+                core.Config.Ports["math"] = 18887;
+                int customPref = core.GetPreferredPort(core.Subjects[1].Def);
+                List<int> customCands = core.GetCandidatePorts(core.Subjects[1].Def);
+                core.Config.Ports.Remove("math");
+                bool portCfgOk = LauncherCore.IsValidPort(1024) && LauncherCore.IsValidPort(65535)
+                    && !LauncherCore.IsValidPort(1023) && !LauncherCore.IsValidPort(65536) && !LauncherCore.IsValidPort(0)
+                    && customPref == 18887 && customCands.Count > 0 && customCands[0] == 18887 && customCands.Contains(18987)
+                    && core.GetPreferredPort(core.Subjects[1].Def) == prevMathPref;
+                allOk &= AddTest(tests, "端口配置校验与自定义候选端口", portCfgOk,
+                    "有效范围 1024–65535；math 覆盖 18887 生效且备用端口含 18987；清除后恢复默认 " + prevMathPref, 0);
+
+                // 内置 Node.js 运行时 Windows 7 兼容补丁校验（导入表不含 Windows 8+ 独占 API）
+                string runtimeDetail;
+                bool runtimeOk = CheckNodeWin7Patch(AppEnv.RuntimeNode, out runtimeDetail);
+                allOk &= AddTest(tests, "内置 Node.js 运行时 Windows 7 兼容补丁", runtimeOk, runtimeDetail, 0);
+
                 // SHA256 篡改校验（独立读取本地离线清单，兼容本地源 / HTTP 源两种模式）
                 bool shaOk = false;
                 string shaDetail = "";
@@ -180,7 +198,10 @@ namespace BainianLauncher
                             0);
                         itemOk &= instCheck;
 
-                        // 启动
+                        // 启动（英语学科使用自定义端口 18889，验证端口设置端到端生效）
+                        bool customPortTest = key == "english";
+                        int customPort = 18889;
+                        if (customPortTest) core.Config.Ports[key] = customPort;
                         sw = Environment.TickCount;
                         string startErr;
                         bool startOk = core.StartSync(rt, out startErr);
@@ -189,6 +210,7 @@ namespace BainianLauncher
                         sr["port"] = rt.ActivePort;
                         int port = rt.ActivePort;
                         bool runningState = startOk && rt.Status == SubjectStatus.Running && port > 0;
+                        bool customPortOk = !customPortTest || port == customPort;
                         bool titleOk = runningState && LauncherCore.HttpMatch("高考" + name, port, 1200);
                         string healthBody;
                         string health = runningState ? core.GetHealth(port, out healthBody) : "n/a";
@@ -196,9 +218,9 @@ namespace BainianLauncher
                         bool loginOk = runningState && core.LoginCheck(port, out loginDetail);
                         bool dbCreated = File.Exists(Path.Combine(dir, "data", "app.db"));
                         bool runtimeFile = File.Exists(Path.Combine(dir, ".bainian-runtime.json"));
-                        bool startCheck = runningState && titleOk && health == "ok" && loginOk && dbCreated && runtimeFile;
+                        bool startCheck = runningState && titleOk && health == "ok" && loginOk && dbCreated && runtimeFile && customPortOk;
                         AddTest(tests, name + " · 启动运行与接口校验", startCheck,
-                            "启动=" + startOk + (startErr != null ? "（" + startErr + "）" : "") + "，端口=" + port + "，首页标题匹配=" + titleOk + "，/api/health=" + health + "，默认账号登录=" + loginOk + "，数据库自动初始化=" + dbCreated + "，运行状态文件=" + runtimeFile + "，耗时=" + startMs + "ms",
+                            "启动=" + startOk + (startErr != null ? "（" + startErr + "）" : "") + "，端口=" + port + (customPortTest ? "（自定义端口 " + customPort + "）" : "") + "，首页标题匹配=" + titleOk + "，/api/health=" + health + "，默认账号登录=" + loginOk + "，数据库自动初始化=" + dbCreated + "，运行状态文件=" + runtimeFile + "，耗时=" + startMs + "ms",
                             0);
                         itemOk &= startCheck;
 
@@ -224,11 +246,13 @@ namespace BainianLauncher
                             "停止=" + stopOk + (stopErr != null ? "（" + stopErr + "）" : "") + "，状态=" + rt.Status + "，端口已释放=" + portClosed + "，运行状态文件已清理=" + runtimeGone + "，回读状态=" + rt.Status + "，耗时=" + stopMs + "ms",
                             0);
                         itemOk &= stopCheck;
+                        if (customPortTest) core.Config.Ports.Remove(key);
 
                         sr["ok"] = itemOk;
                     }
                     catch (Exception ex)
                     {
+                        if (key == "english") core.Config.Ports.Remove("english");
                         itemOk = false;
                         sr["ok"] = false;
                         sr["error"] = ex.Message;
@@ -375,8 +399,9 @@ namespace BainianLauncher
                         "math v1.5.1 → v" + mathVerAfter + (upErr != null ? "（" + upErr + "）" : "，安装后状态 Stopped、更新标记清除"), 0);
 
                     string badErr = null;
+                    string engVerBefore = engRt != null ? (engRt.InstalledVersion ?? "") : "";
                     bool badRes = found && us.UpdateSync(engRt, out badErr);
-                    bool badCheck = found && !badRes && engRt.InstalledVersion == "1.2.0" && engRt.UpdateAvailable
+                    bool badCheck = found && !badRes && engVerBefore.Length > 0 && engRt.InstalledVersion == engVerBefore && engRt.UpdateAvailable
                         && !string.IsNullOrEmpty(badErr) && badErr.IndexOf("SHA256", StringComparison.OrdinalIgnoreCase) >= 0;
                     allOk &= AddTest(tests, "SHA256 校验失败时拒绝更新", badCheck,
                         "english 保持 v" + (engRt != null ? engRt.InstalledVersion : "?") + "，原因：" + (badErr ?? ""), 0);
@@ -429,6 +454,84 @@ namespace BainianLauncher
                 }
             }
             return WriteReport(reportPath, tests, subjectReports, allOk, started);
+        }
+
+        /// <summary>校验 runtime\node.exe 导入表：不得静态导入 Win7 缺失的 GetSystemTimePreciseAsFileTime / EventSetInformation。</summary>
+        private static bool CheckNodeWin7Patch(string nodePath, out string detail)
+        {
+            detail = "";
+            try
+            {
+                if (!File.Exists(nodePath)) { detail = "未找到运行时 " + nodePath; return false; }
+                byte[] b = File.ReadAllBytes(nodePath);
+                int pe = (int)BitConverter.ToUInt32(b, 0x3c);
+                int opt = pe + 24;
+                bool is64 = BitConverter.ToUInt16(b, opt) == 0x20b;
+                int dataDir = opt + (is64 ? 112 : 96);
+                int sizeOpt = BitConverter.ToUInt16(b, pe + 20);
+                int secTable = opt + sizeOpt;
+                int numSec = BitConverter.ToUInt16(b, pe + 6);
+                long importRva = BitConverter.ToUInt32(b, dataDir + 8);
+                int off = RvaToOffset(b, importRva, secTable, numSec);
+                if (off < 0) { detail = "无法定位 node.exe 导入表"; return false; }
+                bool hasPrecise = false, hasSetInfo = false, hasFallback = false, hasUnregister = false;
+                ulong highFlag = is64 ? 0x8000000000000000UL : 0x80000000UL;
+                ulong mask = is64 ? 0x7fffffffffffffffUL : 0x7fffffffUL;
+                int thunkSize = is64 ? 8 : 4;
+                int guard = 0;
+                while (guard++ < 512)
+                {
+                    uint oft = BitConverter.ToUInt32(b, off);
+                    uint nameRva = BitConverter.ToUInt32(b, off + 12);
+                    uint ft = BitConverter.ToUInt32(b, off + 16);
+                    if (oft == 0 && nameRva == 0 && ft == 0) break;
+                    uint tableRva = oft != 0 ? oft : ft;
+                    for (int i = 0; i < 20000; i++)
+                    {
+                        int thunkOff = RvaToOffset(b, (long)tableRva + (long)i * thunkSize, secTable, numSec);
+                        if (thunkOff < 0 || thunkOff + thunkSize > b.Length) break;
+                        ulong val = is64 ? BitConverter.ToUInt64(b, thunkOff) : BitConverter.ToUInt32(b, thunkOff);
+                        if (val == 0) break;
+                        if ((val & highFlag) != 0) continue;
+                        int nameOff = RvaToOffset(b, (long)(val & mask), secTable, numSec);
+                        if (nameOff < 2 || nameOff + 2 >= b.Length) continue;
+                        StringBuilder sb = new StringBuilder();
+                        int p = nameOff + 2;
+                        while (p < b.Length && b[p] != 0 && sb.Length < 256) { sb.Append((char)b[p]); p++; }
+                        string name = sb.ToString();
+                        if (name == "GetSystemTimePreciseAsFileTime") hasPrecise = true;
+                        else if (name == "EventSetInformation") hasSetInfo = true;
+                        else if (name == "GetSystemTimeAsFileTime") hasFallback = true;
+                        else if (name == "EventUnregister") hasUnregister = true;
+                    }
+                    off += 20;
+                }
+                bool ok = !hasPrecise && !hasSetInfo && hasFallback && hasUnregister;
+                detail = "GetSystemTimePreciseAsFileTime=" + (hasPrecise ? "仍存在" : "已替换为 GetSystemTimeAsFileTime")
+                    + "，EventSetInformation=" + (hasSetInfo ? "仍存在" : "已替换为 EventUnregister")
+                    + "，OS=" + Environment.OSVersion.VersionString;
+                return ok;
+            }
+            catch (Exception ex)
+            {
+                detail = "校验异常：" + ex.Message;
+                return false;
+            }
+        }
+
+        private static int RvaToOffset(byte[] b, long rva, int secTable, int numSec)
+        {
+            for (int i = 0; i < numSec; i++)
+            {
+                int s = secTable + i * 40;
+                long vsize = BitConverter.ToUInt32(b, s + 8);
+                long va = BitConverter.ToUInt32(b, s + 12);
+                long rsize = BitConverter.ToUInt32(b, s + 16);
+                long raw = BitConverter.ToUInt32(b, s + 20);
+                long size = Math.Max(vsize, rsize);
+                if (rva >= va && rva < va + size) return (int)(rva - va + raw);
+            }
+            return -1;
         }
 
         private static bool AddTest(List<Dictionary<string, object>> tests, string name, bool ok, string detail, long ms)

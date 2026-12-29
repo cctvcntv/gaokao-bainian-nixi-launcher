@@ -20,6 +20,14 @@ if (-not (Test-Path -LiteralPath $runtimeNode) -or ((Get-Item -LiteralPath $runt
   Write-Output ("runtime node.exe 已更新: " + $nodeSrc)
 }
 
+# 1.1) Windows 7 兼容补丁：改写 node.exe 导入表中的 Windows 8+ API（详见 tools\patch-node-win7.cs）
+New-Item -ItemType Directory -Path (Join-Path $root 'build') -Force | Out-Null
+$patchExe = Join-Path $root 'build\patch-node-win7.exe'
+& $csc /nologo /codepage:65001 "/out:$patchExe" (Join-Path $root 'tools\patch-node-win7.cs')
+if ($LASTEXITCODE -ne 0) { throw "编译 node.exe Win7 兼容补丁工具失败，exit=$LASTEXITCODE" }
+& $patchExe $runtimeNode
+if ($LASTEXITCODE -ne 0) { throw "node.exe Win7 兼容补丁失败，exit=$LASTEXITCODE" }
+
 # 2) 运行时依赖（express + multer，供离线包内置）
 $deps = Join-Path $root 'build\deps\node_modules'
 if (-not (Test-Path -LiteralPath $deps)) {

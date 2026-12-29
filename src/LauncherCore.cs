@@ -81,11 +81,55 @@ namespace BainianLauncher
             return s;
         }
 
-        public void SaveConfig(string sourceDir, string httpSource, bool checkUpdatesOnStartup)
+        public static bool IsValidPort(int port)
+        {
+            return port >= 1024 && port <= 65535;
+        }
+
+        /// <summary>学科首选端口：优先使用用户在配置中覆盖的端口，否则使用学科默认端口。</summary>
+        public int GetPreferredPort(SubjectDef def)
+        {
+            int p;
+            if (Config != null && Config.Ports != null && def != null && Config.Ports.TryGetValue(def.Key, out p) && IsValidPort(p)) return p;
+            return def != null && def.Ports != null && def.Ports.Length > 0 ? def.Ports[0] : 8787;
+        }
+
+        /// <summary>启动/探测候选端口：首选端口 → 兼容端口（仅未覆盖时）→ 首选端口 +100..+140 备用端口。</summary>
+        public List<int> GetCandidatePorts(SubjectDef def)
+        {
+            List<int> list = new List<int>();
+            if (def == null) return list;
+            int preferred = GetPreferredPort(def);
+            list.Add(preferred);
+            int defaultPort = def.Ports != null && def.Ports.Length > 0 ? def.Ports[0] : 8787;
+            bool overridden = preferred != defaultPort;
+            if (!overridden && def.Ports != null)
+            {
+                foreach (int p in def.Ports)
+                {
+                    if (!list.Contains(p)) list.Add(p);
+                }
+            }
+            for (int p = preferred + 100; p <= preferred + 140; p++)
+            {
+                if (!list.Contains(p)) list.Add(p);
+            }
+            return list;
+        }
+
+        public void SaveConfig(string sourceDir, string httpSource, bool checkUpdatesOnStartup, Dictionary<string, int> portOverrides)
         {
             Config.SourceDir = (sourceDir ?? "").Trim();
             Config.HttpSource = (httpSource ?? "").Trim();
             Config.CheckUpdatesOnStartup = checkUpdatesOnStartup;
+            Config.Ports = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            if (portOverrides != null)
+            {
+                foreach (KeyValuePair<string, int> kv in portOverrides)
+                {
+                    if (IsValidPort(kv.Value)) Config.Ports[kv.Key] = kv.Value;
+                }
+            }
             Config.Save();
             ApplyConfigPaths();
             _httpManifest = null;
@@ -108,7 +152,7 @@ namespace BainianLauncher
                 t.Name = "bn-http-manifest";
                 t.Start();
             }
-            AppEnv.Log("配置已更新：来源目录={0}，HTTP源={1}", LocalSourceDir, HttpBase);
+            AppEnv.Log("配置已更新：来源目录={0}，HTTP源={1}，自定义端口数={2}", LocalSourceDir, HttpBase, Config.Ports.Count);
         }
 
         // ------------------------------------------------------------------ 安装源
@@ -484,21 +528,24 @@ namespace BainianLauncher
             //    避免把本机其他目录（如开发环境）的同学科服务误判为本启动器实例。
             if (FindServerPids(rt.InstallDir).Count > 0)
             {
+                List<int> probePorts = GetCandidatePorts(rt.Def);
                 if (rt.Def.Ports != null)
                 {
                     foreach (int p in rt.Def.Ports)
                     {
-                        if (ProbePortKeyword(p, rt.Def, 320))
-                        {
-                            port = p;
-                            return true;
-                        }
+                        if (!probePorts.Contains(p)) probePorts.Add(p);
                     }
                 }
-                int basePort = rt.Def.Ports != null && rt.Def.Ports.Length > 0 ? rt.Def.Ports[0] : 8787;
-                for (int p = basePort + 100; p <= basePort + 140; p++)
+                int defaultBase = rt.Def.Ports != null && rt.Def.Ports.Length > 0 ? rt.Def.Ports[0] : 8787;
+                for (int p = defaultBase + 100; p <= defaultBase + 140; p++)
                 {
-                    if (TcpOpen(p, 60) && ProbePortKeyword(p, rt.Def, 250))
+                    if (!probePorts.Contains(p)) probePorts.Add(p);
+                }
+                for (int i = 0; i < probePorts.Count; i++)
+                {
+                    int p = probePorts[i];
+                    if (i >= 3 && !TcpOpen(p, 50)) continue;
+                    if (ProbePortKeyword(p, rt.Def, i < 3 ? 320 : 240))
                     {
                         port = p;
                         return true;
@@ -1050,11 +1097,12 @@ namespace BainianLauncher
                 int pid = 0;
                 lock (_spawnGate)
                 {
+                    int preferredPort = GetPreferredPort(rt.Def);
                     port = ChoosePortLocked(rt);
-                    if (port <= 0) throw new Exception("没有可用端口（默认端口与备用端口均被占用）");
-                    if (port != rt.Def.Ports[0])
+                    if (port <= 0) throw new Exception("没有可用端口（配置端口 " + preferredPort + " 与备用端口均被占用）");
+                    if (port != preferredPort)
                     {
-                        AppEnv.Log("PORT_FALLBACK {0}: 默认端口 {1} 被占用，改用 {2}", rt.Def.Key, rt.Def.Ports[0], port);
+                        AppEnv.Log("PORT_FALLBACK {0}: 首选端口 {1} 被占用，改用 {2}", rt.Def.Key, preferredPort, port);
                     }
                     _reservedPorts.Add(port);
                     try
@@ -1088,6 +1136,9 @@ namespace BainianLauncher
                 }
                 if (!ready)
                 {
+                    bool exited = false;
+                    int exitCode = 0;
+                    try { if (proc != null) { exited = proc.HasExited; if (exited) exitCode = proc.ExitCode; } } catch { }
                     string tail = ReadTailFrom(logFile, logStart, 420);
                     try
                     {
@@ -1098,7 +1149,16 @@ namespace BainianLauncher
                         }
                     }
                     catch { }
-                    throw new Exception(string.IsNullOrEmpty(tail) ? "未能在 30 秒内启动本地服务" : tail);
+                    if (!string.IsNullOrEmpty(tail)) throw new Exception(tail);
+                    if (exited)
+                    {
+                        uint code = (uint)exitCode;
+                        string hint = "";
+                        if (code == 0xC0000139) hint = "，系统缺少运行库入口（可能 Windows 版本过低，内置 Node.js 需要 Windows 7 及以上兼容环境）";
+                        else if (code == 0xC0000135) hint = "，缺少运行库 DLL（可能 Windows 版本过低或系统组件不完整）";
+                        throw new Exception("本地服务进程提前退出（退出码 0x" + code.ToString("X8") + "）" + hint + "，请查看 logs\\server.log");
+                    }
+                    throw new Exception("未能在 30 秒内启动本地服务，请查看 logs\\server.log");
                 }
 
                 RuntimeInfo.Write(rt.InstallDir, pid, port);
@@ -1129,15 +1189,7 @@ namespace BainianLauncher
         /// <summary>调用方需持有 _spawnGate：跳过已预留端口，避免并发启动争抢。</summary>
         private int ChoosePortLocked(SubjectRuntime rt)
         {
-            if (rt.Def.Ports != null)
-            {
-                foreach (int p in rt.Def.Ports)
-                {
-                    if (!_reservedPorts.Contains(p) && PortFree(p)) return p;
-                }
-            }
-            int basePort = rt.Def.Ports != null && rt.Def.Ports.Length > 0 ? rt.Def.Ports[0] : 8787;
-            for (int p = basePort + 100; p <= basePort + 140; p++)
+            foreach (int p in GetCandidatePorts(rt.Def))
             {
                 if (!_reservedPorts.Contains(p) && PortFree(p)) return p;
             }
@@ -1181,6 +1233,7 @@ namespace BainianLauncher
                     {
                         string t = raw.Trim();
                         if (t.Length == 0) continue;
+                        if (t.StartsWith("====") || t.StartsWith("=== ")) continue; // 跳过启动器写入的分隔标题行
                         lastLine = t;
                         if (firstError == null && (t.StartsWith("Error", StringComparison.OrdinalIgnoreCase) || t.IndexOf("EADDRINUSE", StringComparison.Ordinal) >= 0 || t.IndexOf("SyntaxError", StringComparison.Ordinal) >= 0 || t.IndexOf("Cannot find", StringComparison.OrdinalIgnoreCase) >= 0))
                         {

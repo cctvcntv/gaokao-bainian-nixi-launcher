@@ -58,6 +58,7 @@ static class Program
                 psi.WorkingDirectory = dir;
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
+                psi.EnvironmentVariables["NODE_SKIP_PLATFORM_CHECK"] = "1";
                 Process.Start(psi);
             }
             catch (Exception ex)

@@ -54,7 +54,7 @@ namespace BainianSetup
     /// <summary>全套安装引擎：释放启动器/Node 运行时/8 门学科离线包，可选预装八门学科并保留学习数据。</summary>
     public static class InstallerEngine
     {
-        public const string SuiteVersion = "1.0.0";
+        public const string SuiteVersion = "1.1.0";
         public const string SuiteName = "高考百日逆袭 · 全套安装程序";
         public const string LauncherExeName = "百日逆袭启动器.exe";
         public const string UninstallerName = "卸载.exe";

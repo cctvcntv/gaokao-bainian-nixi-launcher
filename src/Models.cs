@@ -108,6 +108,7 @@ namespace BainianLauncher
         public string InstallRoot = "";
         public bool CheckUpdatesOnStartup = true;
         public string UpdateFeed = ""; // 留空 = 默认码云 Releases；可填自定义更新源 URL 或本地 JSON 路径
+        public Dictionary<string, int> Ports = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); // 学科端口覆盖（key → 端口，未配置则用学科默认端口）
 
         public static AppConfig Load()
         {
@@ -131,6 +132,20 @@ namespace BainianLauncher
                             bool b;
                             if (bool.TryParse(Convert.ToString(v), out b)) c.CheckUpdatesOnStartup = b;
                         }
+                        if (d.TryGetValue("ports", out v) && v != null)
+                        {
+                            Dictionary<string, object> pd = v as Dictionary<string, object>;
+                            if (pd != null)
+                            {
+                                foreach (KeyValuePair<string, object> kv in pd)
+                                {
+                                    int p;
+                                    try { p = Convert.ToInt32(kv.Value); }
+                                    catch { continue; }
+                                    if (LauncherCore.IsValidPort(p)) c.Ports[kv.Key] = p;
+                                }
+                            }
+                        }
                     }
                     return c;
                 }
@@ -153,6 +168,15 @@ namespace BainianLauncher
                 d["installRoot"] = InstallRoot ?? "";
                 d["checkUpdatesOnStartup"] = CheckUpdatesOnStartup;
                 d["updateFeed"] = UpdateFeed ?? "";
+                Dictionary<string, object> ports = new Dictionary<string, object>();
+                if (Ports != null)
+                {
+                    foreach (KeyValuePair<string, int> kv in Ports)
+                    {
+                        if (LauncherCore.IsValidPort(kv.Value)) ports[kv.Key] = kv.Value;
+                    }
+                }
+                d["ports"] = ports;
                 JavaScriptSerializer js = new JavaScriptSerializer();
                 File.WriteAllText(AppEnv.ConfigFile, js.Serialize(d), Encoding.UTF8);
             }

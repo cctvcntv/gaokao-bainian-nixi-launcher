@@ -104,7 +104,7 @@ if ($Flow -eq 'uninstalled') {
   Click $hwnd 1038 704 $scale         # 「安装源设置」
   Start-Sleep -Milliseconds 700
   Shot $hwnd 'final-7-settings'
-  Click $hwnd 642 540 $scale          # 「取消」
+  Click $hwnd 642 618 $scale          # 「取消」
   Start-Sleep -Milliseconds 500
 }
 elseif ($Flow -eq 'full') {
@@ -120,7 +120,7 @@ elseif ($Flow -eq 'full') {
   Click $hwnd 1038 704 $scale
   Start-Sleep -Milliseconds 700
   Shot $hwnd 'full-3-settings'
-  Click $hwnd 642 540 $scale
+  Click $hwnd 642 618 $scale
   Start-Sleep -Milliseconds 300
 }
 
