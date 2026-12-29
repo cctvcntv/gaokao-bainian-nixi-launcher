@@ -1,6 +1,10 @@
 # 高考百日逆袭 · 学习启动器（Windows）
 
-面向高中生的本地学习启动台：把语文、数学、英语、物理、化学、生物、历史、地理八门学科网站收进一个精致可爱的窗口，**一键安装部署、一键启动/停止、一键打开浏览器开始学习**。全程本地运行，学习数据保存在本机。
+面向高中生的本地学习启动台：把一个精致可爱的窗口，变成语文、数学、英语、物理、化学、生物、历史、地理八门学科网站的**统一入口**——一键安装部署、一键启动/停止、一键打开浏览器学习、启动时自动检查学科新版本并一键更新。另附**全套离线安装包**，在新装的 Windows 电脑上双击即可一次装好启动器、Node.js 运行时、八门学科网站与全部依赖。
+
+- GitHub 仓库：`https://github.com/cctvcntv/gaokao-bainian-nixi-launcher`
+- 全套安装包：`..\安装包\高考百日逆袭·全套安装包-v1.0.0.exe`（约 49.4 MB，离线安装，含 8 门学科）
+- 启动器本体：`百日逆袭启动器.exe`（约 140 KB；随目录携带 `runtime\node.exe` 与 `源\` 离线安装包）
 
 ---
 
@@ -8,183 +12,213 @@
 
 | 项目 | 说明 |
 |---|---|
-| 运行平台 | Windows 10 / 11 x64（使用系统自带 .NET Framework 4.x，无需安装 Node.js、npm 或数据库） |
-| 启动器本体 | `百日逆袭启动器.exe`（约 107 KB，单文件；随包携带图标与高 DPI 适配清单） |
-| 内置运行时 | `runtime\node.exe`（Node.js v22.23.1，供八门学科服务共用） |
+| 运行平台 | Windows 10 / 11 x64（使用系统自带 .NET Framework 4.x；无需安装 Node.js、npm 或数据库） |
+| 内置运行时 | `runtime\node.exe`（Node.js v22.23.1，八门学科服务共用） |
 | 安装源 | `源\manifest.json` + 8 个学科离线安装包（`<key>-<version>.zip`，内置 express/multer 运行时依赖） |
-| 配置与日志 | `%LOCALAPPDATA%\BainianNixiLauncher\config.json`、`launcher.log` |
+| 配置与日志 | `%LOCALAPPDATA%\BainianNixiLauncher\config.json`、`launcher.log`、`setup.log`、`update-cache.json` |
 | 学科安装目录 | `%LOCALAPPDATA%\BainianNixi\<key>\`（key：chinese/math/english/physics/chemistry/biology/history/geography） |
-| 学科服务日志 | `<安装目录>\logs\server.log` |
-| 运行状态文件 | `<安装目录>\.bainian-runtime.json`（记录启动器拉起的服务 PID 与端口） |
+| 服务日志 / 运行态 | `<安装目录>\logs\server.log`、`<安装目录>\.bainian-runtime.json` |
 | 默认账号 | 各学科首次启动自动初始化数据库并创建：`student / 123456`（登录后请在学科设置中修改密码） |
-| 界面尺寸 | 逻辑 1120×740，按系统 DPI 自动缩放；高缩放小屏时自动等比缩小，避免超出屏幕 |
+| 界面尺寸 | 启动器逻辑 1120×740、安装程序逻辑 880×700；按系统 DPI 自动缩放，高缩放小屏自动等比缩小适配 |
+| 学科端口 | 语文 8792 / 数学 8787 / 英语 8789 / 物理 8788 / 化学 8791 / 生物 8790 / 历史 8793 / 地理 8794（候选 8793）；被占用自动切换备用端口（默认 +100 起） |
 
-### 学科端口分配
+### 配置字段（`%LOCALAPPDATA%\BainianNixiLauncher\config.json`）
 
-| 学科 | 首选端口 | 备用端口（首选被占用时自动尝试） | 独占安装目录 | 离线包版本 |
-|---|---|---|---|---|
-| 语文 | 8792 | 8892–8932 | `chinese` | 1.0.0 |
-| 数学 | 8787 | 8887–8927 | `math` | 1.5.1 |
-| 英语 | 8789 | 8889–8929 | `english` | 1.2.0 |
-| 物理 | 8788 | 8888–8928 | `physics` | 1.2.0 |
-| 化学 | 8791 | 8891–8931 | `chemistry` | 1.0.0 |
-| 生物 | 8790 | 8890–8930 | `biology` | 1.0.0 |
-| 历史 | 8793 | 8893–8933 | `history` | 1.0.0 |
-| 地理 | 8794（候选 8793） | 8894–8934 | `geography` | 1.0.0 |
-
-> 服务只监听 `127.0.0.1`；端口被其他程序占用时自动切到空闲端口并写入 `launcher.log`（`PORT_FALLBACK`）。并发点击多门「启动运行」时，内部对端口做预留，避免抢占。
+| 字段 | 说明 | 默认（留空时） |
+|---|---|---|
+| `sourceDir` | 本地离线包目录（含 `manifest.json`） | `<启动器目录>\源` |
+| `httpSource` | HTTP 安装源地址（局域网/互联网） | 不使用 HTTP 源 |
+| `installRoot` | 学科安装根目录 | `%LOCALAPPDATA%\BainianNixi` |
+| `checkUpdatesOnStartup` | 启动时是否自动检查学科新版本 | `true` |
+| `updateFeed` | 自定义更新源（URL 或本地 JSON 路径）；留空为默认 GitHub 源 | GitHub Releases |
 
 ### 目录结构
 
 ```
 启动器\
-├─ 百日逆袭启动器.exe        可直接运行的启动器
-├─ runtime\node.exe          内置 Node.js 运行时
-├─ 源\manifest.json + *.zip  8 门学科离线安装包与清单（离线安装源）
-├─ assets\app.manifest       DPI 感知与系统兼容声明
-├─ src\                      C# 源码（AppEnv / Models / LauncherCore / NativeMethods / Theme / MainForm / SelfTest / Program）
-├─ tools\                    build.ps1（一键构建）、pack-sources.mjs（打离线包）、make-icon.ps1（图标）、ui-check.ps1（界面自动化验证）
-└─ build\                    构建中间产物、自测报告（selftest*.json）、真实界面截图（shots\）、HTTP 测试静态服务器脚本
+├─ 百日逆袭启动器.exe          启动器（单文件）
+├─ runtime\node.exe            内置 Node.js 运行时
+├─ 源\manifest.json + *.zip    8 门学科离线安装包与清单
+├─ installer\                  全套安装程序源码（FullInstaller.cs / InstallerForm.cs / Uninstaller.cs）
+├─ src\                        启动器 C# 源码
+│   ├─ LauncherCore.cs         安装源、离线安装、服务探测/启停
+│   ├─ UpdateService.cs        新版本检测（GitHub Releases）、下载校验与静默安装新版 exe
+│   ├─ MainForm*.cs            主界面（卡片/动画/Toast）、设置弹窗、更新弹窗
+│   ├─ SelfTest.cs / CliTools.cs / TinyHttpServer.cs  自测、CLI（--status/--updatecheck）、模拟更新源
+│   └─ AppEnv / Models / NativeMethods / Theme / Program
+├─ tools\                      build.ps1（启动器）、build-full-installer.ps1（全套安装包）、pack-sources.mjs、
+│                              make-icon.ps1、ui-check.ps1、ui-update.ps1、mock-installer.cs
+└─ build\                      构建中间产物、自测报告（selftest*.json）、更新检查报告、真实界面截图（shots\）
 ```
 
 ---
 
 ## 2. 执行约定
 
-1. **启动方式**：双击 `百日逆袭启动器.exe`；单实例（重复启动会激活已有窗口）。
-2. **状态含义**：`尚未安装`、`安装中`、`尚未运行`、`启动中`、`运行中`、`停止中`（仅当安装源清单中缺少某学科时显示 `敬请期待`）。
-3. **按钮规则**：
-   - 尚未安装：显示「一键安装」；
-   - 安装完成：显示「启动运行」，右侧「开始学习」保持禁用；
-   - 运行中：左侧变为「停止运行」，「开始学习」变为可用的绿色按钮；
-   - 停止后：「开始学习」恢复禁用。
-4. **一键安装流程**：从安装源读取/下载 zip → 大小与 SHA256 校验 → 安全解压（拒绝 `..` 路径穿越）→ 切换到安装目录 → 写入 `.bainian-app.json` → 进入「尚未运行」。卡片内实时显示阶段、百分比、已部署文件数与字节数；失败自动清理并弹出提示。
-5. **安装源优先级**：在「安装源设置」中配置了 HTTP 源且可连通 → 使用 HTTP 源；否则使用本地 `源\` 目录；HTTP 不可用时自动回退本地离线包。
-6. **服务生命周期**：服务进程独立于启动器（stdout/stderr 重定向到 `logs\server.log` 文件句柄），**关闭启动器不会停止已运行的服务**；再次打开启动器会自动回读运行状态。停止时按运行状态文件 PID + 命令行匹配安装目录的 `node.exe` 进程结束，并确认端口释放。
-7. **安全边界**：启动器不写注册表、不改系统目录，仅写入 `%LOCALAPPDATA%`。只识别/停止由启动器部署目录（`%LOCALAPPDATA%\BainianNixi\<key>`）对应的服务；其他目录（如开发环境）的同学科服务不会被误判为「运行中」，也不会被停止。
-8. **退出保护**：有学科正在安装时关闭窗口会二次确认，退出会中断本次安装（下次重新安装即可）。
+### 2.1 日常操作
 
----
+1. 双击 `百日逆袭启动器.exe`（或桌面快捷方式「高考百日逆袭启动器」）；单实例运行。
+2. 状态：`尚未安装`、`安装中`、`尚未运行`、`启动中`、`运行中`、`停止中`。
+3. 按钮规则：未安装「一键安装」→ 安装完成「启动运行」+ 禁用「开始学习」→ 运行中变为「停止运行」+ 绿色可用「开始学习」→ 停止后「开始学习」恢复禁用。
+4. 「一键安装」：后台读取/下载 zip → 校验大小与 SHA256 → 安全解压（拒绝路径穿越）→ 切换安装目录 → 写安装标记；卡片内实时显示阶段、百分比、文件数与字节数。
+5. 「开始学习」：调用系统默认浏览器打开 `http://127.0.0.1:<端口>/`。
+6. 关闭启动器不会停止已运行的服务；再次打开自动回读运行状态。有学科正在安装或更新时退出会二次确认。
+7. 安装源优先级：配置的 HTTP 源（可连通）> 本地 `源\` 目录；安装过程均做 SHA256 校验与路径穿越防护。
 
-## 3. 分步命令
+### 2.2 启动检查学科新版本（默认 GitHub 源）
 
-### 3.1 日常使用
-
-1. 双击 `百日逆袭启动器.exe`，窗口列出八门学科卡片与状态。
-2. 点击目标学科的「一键安装」，等待进度完成（本地离线包通常 1–3 秒）。
-3. 点击「启动运行」，等待状态胶囊变为「运行中」（通常 0.7–2 秒）。
-4. 点击「开始学习」，系统默认浏览器打开 `http://127.0.0.1:<端口>/`（首次可用 `student / 123456` 登录）。
-5. 学习结束点击「停止运行」释放端口；也可保持运行，直接关闭启动器。
-6. 右下角链接：「打开应用目录」打开 `%LOCALAPPDATA%\BainianNixi`；「安装源设置」配置本地离线包目录与 HTTP 安装源。
-
-### 3.2 配置 HTTP 安装源
-
-- 在「安装源设置」填写服务根地址（如 `http://192.168.1.10:8799/`）或完整清单地址（`.../manifest.json`），保存后自动拉取清单并刷新可安装状态。
-- 清单格式（`manifest.json`）：
+- 启动器启动后在后台检查八门学科在 GitHub 的最新 Release（仓库 `cctvcntv/gaokao-bainian-nixi-<key>`，通过 `api.github.com` 读取 `releases/latest` 的版本号、说明、exe 安装包资产及 `digest` SHA256）。
+- 检查结果缓存到 `update-cache.json`（12 小时内复用，避免频繁请求；也支持离线沿用缓存）。网络失败时保留缓存并静默跳过，不打扰学习。
+- 发现新版本时自动弹出「发现 N 门学科新版本」窗口：逐行显示 `当前版本 → 新版本`、安装包大小与「更新」按钮，底部提供「全部更新」「稍后再说」。关闭弹窗后，对应卡片信息行变为橙色「发现新版本 vX · 点击更新」，可随时点击再次打开。
+- 更新流程（单科或全部）：自动停止该学科运行中的服务 → 下载新版 exe 到临时目录（显示进度）→ 校验大小与 SHA256（不匹配立即中止，原安装不受影响）→ 按学科静默执行新版 exe 安装程序（安装到当前学科目录）→ 校验安装后版本号达到新版 → 状态回读为「尚未运行」，原有 `data\app.db` 学习数据保留。
+- 数学安装器使用 `--silent --dir "<目录>" --no-desktop --no-startmenu --no-launch`；物理/化学/生物等安装器使用 `--silent --dir=<目录> --no-shortcut`，并带通用参数兜底。
+- 页脚「检查更新」可随时手动强制检查；「安装源与更新设置」可开关"启动时自动检查学科新版本"。
+- 当前只有数学、物理、化学、生物四个仓库发布了 Release；语文、英语、历史、地理仓库暂无 Release，不会产生更新提示，发布后自动生效。
+- 自定义更新源（`updateFeed`，供局域网/测试使用，支持 HTTP(S) URL 或本地 JSON 文件）：
 
 ```json
 {
-  "schema": 1,
   "subjects": {
     "math": {
-      "name": "数学",
-      "packageName": "gaokao-100-math-beijing",
-      "version": "1.5.1",
-      "file": "math-1.5.1.zip",
-      "size": 3416381,
-      "sha256": "<64 位十六进制 SHA256>"
+      "version": "9.9.9",
+      "notes": "更新说明（可选）",
+      "exe": {
+        "name": "BainianNixi-Math-Setup-v9.9.9.exe",
+        "url": "files/math-9.9.9-setup.exe",
+        "size": 38454784,
+        "sha256": "<64 位十六进制 SHA256>"
+      }
     }
   }
 }
 ```
 
-- 本机模拟验证可用：`node build\http-test-server.cjs 源 8799`（临时静态服务，仅供测试）。
+### 2.3 全套安装程序
 
-### 3.3 自动化验证命令
+- `高考百日逆袭·全套安装包-v1.0.0.exe` 内置：启动器、Node.js v22.23.1 运行时、8 门学科离线安装包与依赖、卸载程序。全程离线，无需联网。
+- 安装界面（880×700，自绘圆角 + 奶油白/品牌绿 + 卡通装饰）：
+  1. **配置页**：安装位置（默认 `%LOCALAPPDATA%\Programs\BainianNixiLauncher`，无需管理员权限，可浏览更改）、安装内容（8 门学科彩色卡片 + 版本号、内置依赖说明）、安装选项（桌面快捷方式 / 开始菜单快捷方式 / 预装全部八门学科网站（保留已有学习数据） / 安装完成后启动启动器）。
+  2. **安装明细页**：大号百分比 + 当前阶段 + 实时字节/文件数 + 渐变流动进度条；5 步进度明细（准备环境 / 释放启动器与 Node 运行时 / 释放学科离线安装包 / 部署学科网站 / 快捷方式与卸载信息）；8 门学科的逐科状态卡片（等待 / 部署中 xx% / 完成 / 跳过 / 失败）；完成后显示「打开安装目录」与「完成」。
+- 预装学科部署到 `%LOCALAPPDATA%\BainianNixi\<key>\`（若已有 `installRoot` 配置则尊重之），升级安装时保留原有 `data\app.db*`、`uploads\`、`backups\` 学习数据。
+- 安装完成后写入：桌面快捷方式「高考百日逆袭启动器」、开始菜单「高考百日逆袭」文件夹（学习启动器 / 卸载全套）、`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\BainianNixiLauncher` 卸载项、`<安装目录>\.bainian-suite.json` 安装清单。
+- 卸载：开始菜单「卸载全套」或运行 `<安装目录>\卸载.exe`；可选择「仅卸载启动器（保留学科与学习数据）」或「同时删除八门学科与学习数据」。
+
+---
+
+## 3. 分步命令
+
+### 3.1 使用全套安装包（新电脑推荐）
+
+1. 双击 `高考百日逆袭·全套安装包-v1.0.0.exe`。
+2. 配置页确认安装位置与勾选项（默认已全选：快捷方式、预装 8 门学科、完成后启动）。
+3. 点击「开始安装」，观看实时进度与逐学科部署状态（约 10 秒）。
+4. 完成后点击「完成」，启动器自动打开并显示 8 门学科全部已安装；点击任意学科「启动运行」→「开始学习」即可。
+
+静默安装（自动化 / 批量部署）：
 
 ```powershell
-# 端到端自测（本地离线源）：8 门学科 安装→启动→健康检查/登录→状态回读→停止→清理，报告为 JSON
+# 默认安装到当前用户目录 + 预装 8 门学科 + 创建快捷方式 + 写入卸载项
+.\高考百日逆袭·全套安装包-v1.0.0.exe --silent
+
+# 常用参数：--dir <目录>  --subjects-dir <学科根目录>  --no-shortcuts  --no-preinstall
+#           --no-launch / --launch  --log <日志>  --progress <进度JSON>
+.\高考百日逆袭·全套安装包-v1.0.0.exe --silent --dir "D:\Apps\BNLauncher" --no-shortcuts --log setup.log --progress progress.json
+
+# 卸载：--silent（保留学科与学习数据）/ --silent --all（全部删除）
+& "$env:LOCALAPPDATA\Programs\BainianNixiLauncher\卸载.exe" --silent --all
+```
+
+### 3.2 使用启动器本体（开发目录或解压离线包）
+
+1. 双击 `百日逆袭启动器.exe`，卡片显示八门学科状态（初始为「尚未安装」）。
+2. 点击「一键安装」→ 等待进度完成 → 点击「启动运行」→ 点击「开始学习」（默认浏览器打开，首次账号 `student / 123456`）。
+3. 页脚「检查更新」手动检查学科新版本；「安装源设置」配置本地离线包目录 / HTTP 安装源 / 启动自动检查开关；「打开应用目录」打开 `%LOCALAPPDATA%\BainianNixi`。
+
+HTTP 安装源模拟验证：`node build\http-test-server.cjs 源 8799`（临时静态服务，仅供测试）。
+
+### 3.3 命令行工具与自动化验证
+
+```powershell
+# 端到端自测（本地离线源，8 门学科 + 更新流程；44 项）
 .\百日逆袭启动器.exe --selftest build\selftest-report.json
-# 自测后保留安装目录（用于界面验证）
+# 自测后保留安装目录；或仅清理部署的学科目录
 .\百日逆袭启动器.exe --selftest build\selftest-report.json --keep
-# 仅停止服务并清理启动器部署的学科目录
 .\百日逆袭启动器.exe --selftest build\cleanup-report.json --cleanup
+# 真实 GitHub 更新检查报告（默认 GitHub 源）
+.\百日逆袭启动器.exe --updatecheck build\github-updatecheck.json
+# 当前安装状态报告
+.\百日逆袭启动器.exe --status build\status.json
 
 # 界面自动化（真实窗口 + 模拟点击 + PrintWindow 截图）
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\ui-check.ps1 -Flow uninstalled
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\ui-check.ps1 -Flow full
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\ui-update.ps1
 ```
 
-自测退出码：`0` 全部通过，`1` 存在失败项（命令为 GUI 程序，可用 `Start-Process -Wait -PassThru` 获取退出码）。
+自测退出码 `0` 表示全部通过（GUI 程序请用 `Start-Process -Wait -PassThru` 获取退出码）。
 
 ### 3.4 重新构建
 
-前提：Node.js 22+ 与 .NET Framework 4.x 的 `csc.exe`。在 `启动器` 目录执行：
+前提：Node.js 22+、.NET Framework 4.x `csc.exe`。
 
 ```powershell
+# 构建启动器 + 离线源 + 图标 + 自测辅助
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1
+# 构建全套离线安装包（会先执行上一个脚本），输出到 ..\安装包\
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-full-installer.ps1
 ```
 
-脚本步骤：复制 `runtime\node.exe` → 准备 `build\deps`（express + multer 生产依赖）→ `node tools\pack-sources.mjs` 重新打包 8 门学科离线包与 `manifest.json` → `tools\make-icon.ps1` 生成多尺寸图标 → `csc.exe` 编译 `百日逆袭启动器.exe`。修改任一学科项目后重新执行本脚本即可发布新版本。
-
-### 3.5 配置字段
-
-`%LOCALAPPDATA%\BainianNixiLauncher\config.json`：
-
-| 字段 | 说明 | 留空时 |
-|---|---|---|
-| `sourceDir` | 本地离线包目录（含 `manifest.json`） | `<启动器目录>\源` |
-| `httpSource` | HTTP 安装源地址 | 不使用 HTTP 源 |
-| `installRoot` | 学科安装根目录 | `%LOCALAPPDATA%\BainianNixi` |
+- `pack-sources.mjs` 在缺少某学科源码目录时会沿用 `源\` 中已有的离线包（因此仅克隆本仓库也能重新构建全套安装包）。
+- 修改任一学科项目后重新执行 `build-full-installer.ps1` 即可刷新离线包、版本号与全套安装包。
 
 ---
 
 ## 4. 验证清单
 
-### 4.1 自动化证据（已实测通过）
+### 4.1 自动化证据（均实测通过）
 
 | 证据 | 结果 |
 |---|---|
-| `build\selftest-report.json` | `ok=true`，**38 项全通过**：5 项基础校验 + 8 门学科 ×（一键安装 / 启动与接口 / 运行状态回读 / 停止与端口释放）+ 清理后状态回读 |
-| `build\selftest-http-report.json` | `ok=true`，**47 项全通过**：HTTP 安装源清单加载、8 门学科全部从 HTTP 下载并 SHA256 校验后安装运行 |
-| 基础安全校验 | 篡改安装包被 SHA256 校验拒绝；含 `../` 的恶意 zip 条目被拒绝且未写出目标目录 |
-| 真实窗口截图 | `build\shots\`（2800×1850，250% DPI，PrintWindow 抓取）：`final-1-uninstalled-s.png`（全部尚未安装 + 一键安装）、`final-2-installing-s.png`（安装中 47% 进度）、`final-3-installed-stopped-s.png`（尚未运行 + 开始学习禁用）、`final-4-running-s.png`（运行中 + 开始学习使能 + 完成提示）、`final-6-stopped-again-s.png`（停止后开始学习恢复禁用）、`final-7-settings-s.png`（安装源设置）、`full-1-all-installed-s.png`、`full-2-running-s.png`（8 门已安装，6 门同时运行） |
+| `build\selftest-report.json` | `ok=true`，**44 项全通过**：5 项基础安全校验 + 8 门学科 ×（一键安装 / 启动与接口 / 运行状态回读 / 停止与端口释放）+ 清理回读 + 6 项更新校验（版本比较、GitHub Release 解析与 exe 资产选择、模拟更新源发现新版、下载校验并静默安装 exe、SHA256 不匹配拒绝更新、验证后恢复离线版本） |
+| `build\selftest-http-report.json` | `ok=true`，**53 项全通过**：HTTP 安装源清单加载 + 8 门学科全部经 HTTP 下载校验安装运行 |
+| `build\selftest-installed-app.json` | `ok=true`，**41 项全通过**：把全套安装包静默安装到隔离目录（且从 PATH 移除 Node），用安装后的启动器与内置运行时完成全量自测（未随附 mock 时自动跳过模拟更新 E2E） |
+| `build\github-updatecheck.json` | `ok=true`：默认 GitHub 源真实检查成功（约 6 秒）；数学 1.5.1、物理 1.2.0、化学 1.0.0、生物 1.0.0 与本地一致，无误报更新；其余无 Release 仓库正常忽略 |
+| `build\installed-status.json` | 全套安装包默认安装后，8 门学科全部 `installed=true`，版本 1.0.0/1.5.1/1.2.0 等正确 |
+| 界面截图 `build\shots\`（250% DPI 真实窗口 PrintWindow） | 启动器：`final-1-uninstalled-s.png`（全部未安装+一键安装）、`final-2-installing-s.png`（安装中进度）、`final-3-installed-stopped-s.png`（尚未运行+开始学习禁用）、`final-4-running-s.png`（运行中+开始学习使能+Toast）、`final-6-stopped-again-s.png`（停止后恢复禁用）、`final-7-settings-s.png`（安装源与更新设置，含自动检查开关）、`full-1-all-installed-s.png`、`full-2-running-s.png`（8 门已安装 6 门同时运行）；更新：`update-1-modal-s.png`（发现 3 门新版本弹窗）、`update-2-progress-s.png`、`update-3-done-s.png`（全部更新完成）、`update-4-cards-s.png`（更新后版本号）；全套安装：`suite-1-config-s.png`（配置页）、`suite-2-progress-s.png`（42% 实时部署明细）、`suite-4-done-s.png`（完成页）、`suite-5-launcher-s.png`（安装后启动器 8/8 已安装） |
 
-### 4.2 需求对照核对表
+### 4.2 关键实测记录
+
+- 更新流程（模拟更新源）：启动 → 自动弹出 3 门学科 `v1.5.1/v1.2.0 → v9.9.9` → 全部更新 → 逐科下载、SHA256 校验、静默安装 exe、版本校验 → 弹窗显示「已是最新 v9.9.9」→ 卡片信息行显示新版本号；临时缓存旧哈希时会被 SHA256 校验拦截并给出「重试」提示，清理缓存后正常更新成功。
+- 全套安装包静默安装（隔离目录 + 移除 Node 的 PATH）：9.7 秒完成，进度文件最终 `percent=100`；8 门学科全部就绪；安装后的启动器自测 41 项全通过；`卸载.exe --silent --all` 后程序目录、学科目录与配置目录全部清除。
+- 全套安装包界面安装：配置页 → 点击「开始安装」→ 42% 时显示「正在部署 语文… 已部署 405/854 个文件 · 3.0 MB / 49.3 MB」→ 100% 完成页 → 点击「完成」自动启动已安装的启动器并显示 8/8 已安装；桌面快捷方式、开始菜单文件夹与卸载注册表项均已核验。
+- 「开始学习」：默认浏览器（Yandex Browser）窗口标题由其他页面切换为 `百日逆袭 · 高考语文`，确认打开了本地学科站点。
+- 并发启动 6 门（语文/数学/英语/物理/历史/地理）：全部成功；本机默认端口被开发态服务占用时自动分配备用端口（8892/8887/8889/8888/8793/8894）。
+
+### 4.3 需求对照
 
 | 需求 | 实现与验证 |
 |---|---|
-| 列出全部学科网站状态 | 8 张学科卡片 + 状态胶囊（尚未安装 / 尚未运行 / 运行中 / 安装中 / 启动中 / 停止中） |
-| 未安装显示一键安装 | `final-1-uninstalled-s.png`，每门学科均显示带下载图标的「一键安装」 |
-| 尚未运行按钮为「启动运行」 | `final-3-installed-stopped-s.png` |
-| 启动后使能「开始学习」 | `final-4-running-s.png`；自测中 `/api/health` 与默认账号登录均通过 |
-| 运行时按钮为「停止运行」 | `final-4-running-s.png`、`full-2-running-s.png` |
-| 停止后不使能「开始学习」 | `final-6-stopped-again-s.png`；自测确认端口关闭、状态回读为 Stopped |
-| 点击「开始学习」打开默认浏览器 | 实测本机默认浏览器（Yandex Browser）弹出 `百日逆袭 · 高考语文` 站点窗口；地址为本机 `http://127.0.0.1:<端口>/` |
-| 一键安装在后台自动完成并显示实时进度 | 后台线程执行；卡片内显示阶段文案、百分比、进度条、已部署文件数与字节数（`final-2-installing-s.png`） |
-| 精致美观可爱、学习软件风格 | 奶油白背景 + 柔和光斑 + 品牌绿渐变 Logo + 八学科彩色渐变卡片 + 圆角投影 + 呼吸状态点 + Toast 轻提示 + 流沙进度条；250% DPI 实测截图见上 |
-
-### 4.3 实测记录摘要（本机 3840×2400，250% 缩放）
-
-- 8 门学科端到端（本地离线源）：安装（校验+解压部署）0.42–0.59 s、启动 0.67–1.80 s、停止 0.24–0.28 s。
-- HTTP 源模式：安装（下载+校验+部署）0.42–0.58 s，8 门全部成功。
-- 并发启动 6 门（语文/数学/英语/物理/历史/地理）：全部成功；因本机 8792 等端口被开发态服务占用，自动分配为 8892/8887/8889/8888/8793/8894；全新环境将使用首选端口。
+| 启动时检测学科网站 exe 新版本（默认 GitHub 源），提示下载安装新版 | `UpdateService` 后台检查各学科 GitHub `releases/latest`（缓存 12h）；发现新版自动弹出更新弹窗，卡片信息行同步提示；下载 exe → SHA256 校验 → 静默安装 → 版本验证；见 `github-updatecheck.json` 与 `update-*.png` |
+| 生成含各科网站与全部依赖的完整安装包，安装界面详细、精美可爱、实时进度，可在新装 Windows 完整安装运行 | `高考百日逆袭·全套安装包-v1.0.0.exe`（49.43 MB）：内置启动器 + Node.js 运行时 + 8 门学科离线包 + 全部依赖 + 卸载程序；配置页/进度明细/逐科状态/完成页；隔离目录 + 剥离 Node PATH 的静默安装与安装后自测全通过；界面实测见 `suite-*.png` |
+| 启动器项目上传 GitHub | 仓库 `https://github.com/cctvcntv/gaokao-bainian-nixi-launcher`（源码、工具、离线源、安装程序源码、README、LICENSE），Release `v1.0.0` 附带启动器、全套安装包、离线安装源与 SHA256SUMS |
 
 ---
 
 ## 5. 回滚路径
 
-1. **回滚单个学科到未安装**：在启动器点击「停止运行」→ 删除 `%LOCALAPPDATA%\BainianNixi\<key>` 目录（不影响 `源\` 安装包，可随时重装）。
-2. **一键清理全部学科**：`.\百日逆袭启动器.exe --selftest build\cleanup-report.json --cleanup`。
-3. **回滚配置**：删除 `%LOCALAPPDATA%\BainianNixiLauncher\config.json` 即恢复默认（本地离线包、默认安装根目录）；如需保留旧配置，请先按 `YYYYMMDD` 备份并记录 SHA256。
-4. **回滚启动器版本**：完整备份旧版 `百日逆袭启动器.exe`、`runtime\node.exe`、`源\` 后整体替换即可；启动器不写注册表、不装系统服务，无残留。
-5. **学习数据备份**：各学科学习进度位于 `<安装目录>\data\app.db`；重装前可整体复制该目录（或使用学科内「学习数据备份与恢复」导出 JSON）。
+1. **卸载全套（保留学习数据）**：开始菜单「高考百日逆袭 → 卸载全套」，选择「否」；或 `卸载.exe --silent`。仅移除启动器，保留 `%LOCALAPPDATA%\BainianNixi` 下的学科与学习数据。
+2. **彻底卸载**：卸载时选择「是」，或 `卸载.exe --silent --all`；会停止服务并删除启动器目录、八门学科目录、快捷方式、卸载注册表项与 `%LOCALAPPDATA%\BainianNixiLauncher` 配置。
+3. **回滚单个学科到未安装**：启动器内「停止运行」后删除 `%LOCALAPPDATA%\BainianNixi\<key>`（或 `--selftest ... --cleanup` 清理全部），不影响 `源\` 与离线安装包。
+4. **回滚更新**：更新前的学习数据（`data\app.db*`、`uploads\`、`backups\`）保留在学科目录中；如需回到旧版本，删除该学科目录后用启动器「一键安装」重新部署离线包版本（再用旧版安装包装回旧 exe 即可）。
+5. **回滚配置**：删除 `%LOCALAPPDATA%\BainianNixiLauncher\config.json`（与 `update-cache.json`）即恢复默认；如需保留请按 `YYYYMMDD` 备份并记录 SHA256。
+6. **回滚启动器/安装包版本**：旧版 `百日逆袭启动器.exe` + `runtime\` + `源\` 整体替换即可；安装程序无系统服务、无驱动，唯一系统写入为当前用户快捷方式与 HKCU 卸载项（卸载即清除）。
 
 ### 已知风险与限制
 
-- `百日逆袭启动器.exe` 尚未做代码签名，首次运行可能出现 SmartScreen「未知发布者」提示；正式分发请按 `..\安装包\代码签名配置说明.md` 使用受信任证书签名。
-- 默认本地离线安装耗时短（约 1–3 秒），进度真实但停留时间短；配置 HTTP 源后可看到明显的下载字节进度。
-- 若本机有开发态同学科服务占用默认端口（如 8787–8794），启动器会自动使用备用端口（默认端口 + 100 起）并在日志记录；不会误判/误杀其他目录的服务。
-- 安装收尾的目录切换带重试（最多约 1.8 秒），用于规避杀毒/索引器瞬时占用。
-- 地理学科离线包取自工作区 `百日逆袭（地理）` 当前已构建版本；若该学科继续迭代，重新运行 `tools\build.ps1` 即可更新离线包与清单。
-- 目标机建议 Windows 10 及以上（.NET Framework 4.x）；界面已按 DPI 缩放并做小屏等比适配。
+- `百日逆袭启动器.exe`、全套安装包与各学科新版 exe 未做代码签名，首次运行可能出现 SmartScreen「未知发布者」提示；正式分发请按 `..\安装包\代码签名配置说明.md` 使用受信任证书签名。
+- 版本检查依赖 `api.github.com`（未认证请求每 IP 每小时 60 次；启动检查 8 个仓库、结果缓存 12 小时）。`github.com` 的 Release 资产下载在部分受限网络可能超时或无法直连；此时更新会给出失败提示并保留原安装，可配置局域网 `updateFeed`（或手动下载新版 exe 安装）绕过。
+- 新版 exe 的静默安装沿用各学科安装器的命令行参数；若学科安装目录所在路径含空格，旧版学科安装器的 `--dir=` 解析可能失败，此时更新会明确报错并保留原目录，可手动运行已下载的安装包覆盖安装。
+- 语文、英语、历史、地理仓库尚未发布 Release，发布新版后启动器会自动开始检测与提示，无需修改代码。
+- 全套安装包默认写入 `%LOCALAPPDATA%`（无需管理员权限）；若选择其他盘符或系统目录，请确保当前用户有写权限。
+- 卸载采用延迟删除自身与安装目录（约 2 秒后由系统命令完成）；若安装目录正被其他程序占用，可能需要稍后手动删除残留目录。
+- 地理学科离线包取自工作区 `百日逆袭（地理）` 当前已构建版本；该学科继续迭代后重新运行 `tools\build-full-installer.ps1` 即可刷新。
