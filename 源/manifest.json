@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-12-29T11:34:45.552Z",
+  "note": "高考百日逆袭 · 学科离线安装包清单（启动器读取）",
+  "subjects": {
+    "chinese": {
+      "name": "语文",
+      "packageName": "gaokao-100-chinese",
+      "version": "1.0.0",
+      "file": "chinese-1.0.0.zip",
+      "size": 1683721,
+      "sha256": "3af4b3eeb23b43ada5c605721188c85726270fc2073e6eec6a5b979bbb8f417c",
+      "packedAt": "2026-12-29T11:34:46.275Z"
+    },
+    "math": {
+      "name": "数学",
+      "packageName": "gaokao-100-math-beijing",
+      "version": "1.5.1",
+      "file": "math-1.5.1.zip",
+      "size": 3416381,
+      "sha256": "e8f1ff51cf9068dfa7670310266d9a019ca42b9aea4f2f50e9725533274d7173",
+      "packedAt": "2026-12-29T11:34:47.217Z"
+    },
+    "english": {
+      "name": "英语",
+      "packageName": "gaokao-100-english",
+      "version": "1.2.0",
+      "file": "english-1.2.0.zip",
+      "size": 1699046,
+      "sha256": "d0a57c8e229ff24b8eb71cb586d1fb53244675390fe636cd5dfbe0f9e09d065e",
+      "packedAt": "2026-12-29T11:34:47.924Z"
+    },
+    "physics": {
+      "name": "物理",
+      "packageName": "gaokao-100-physics-beijing",
+      "version": "1.2.0",
+      "file": "physics-1.2.0.zip",
+      "size": 3421306,
+      "sha256": "a7ae317b91e3e592a9b063cb59064efacf70a8223f1dcbbf43276d52ed350fd9",
+      "packedAt": "2026-12-29T11:34:48.886Z"
+    },
+    "chemistry": {
+      "name": "化学",
+      "packageName": "gaokao-100-chemistry",
+      "version": "1.0.0",
+      "file": "chemistry-1.0.0.zip",
+      "size": 3441778,
+      "sha256": "20aa3c75aa788705eb204b33b0d0eb082de487e660d7c5de9dcce6c8fa90f2ef",
+      "packedAt": "2026-12-29T11:34:49.911Z"
+    },
+    "biology": {
+      "name": "生物",
+      "packageName": "gaokao-100-biology",
+      "version": "1.0.0",
+      "file": "biology-1.0.0.zip",
+      "size": 3088453,
+      "sha256": "e853a73c9577dc9458e42487c716a12d334cb6ab57dbd306beb6bb36c974b131",
+      "packedAt": "2026-12-29T11:34:50.729Z"
+    },
+    "geography": {
+      "name": "地理",
+      "packageName": "gaokao-100-geography",
+      "version": "1.0.0",
+      "file": "geography-1.0.0.zip",
+      "size": 1723743,
+      "sha256": "9c8f51ff31c1e7ff51b91a57cc1915aa2f8a1d492250bc0b0109eda589883001",
+      "packedAt": "2026-12-29T11:34:51.460Z"
+    },
+    "history": {
+      "name": "历史",
+      "packageName": "gaokao-100-history",
+      "version": "1.0.0",
+      "file": "history-1.0.0.zip",
+      "size": 1713766,
+      "sha256": "160b508519d6f7084a7c868c5a4a89e016c1d2a3853d5008f50bb3c712733dab",
+      "packedAt": "2026-12-29T11:34:52.397Z"
+    }
+  }
+}

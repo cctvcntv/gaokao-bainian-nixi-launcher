@@ -1,0 +1,16 @@
+# 构建产物与中间目录
+build/
+runtime/
+
+# 编译输出
+*.exe
+*.pdb
+
+# 学科离线安装包（由 tools\pack-sources.mjs 生成，不入库）
+源/*.zip
+
+# 临时文件
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db

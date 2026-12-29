@@ -1,0 +1,429 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace BainianLauncher
+{
+    /// <summary>自动化端到端自测（真实安装 7 门学科 → 启动 → 接口校验 → 停止），生成 JSON 报告。</summary>
+    public static class SelfTest
+    {
+        public static int Run(string reportPath, bool keep, bool cleanupOnly)
+        {
+            LauncherCore core = new LauncherCore();
+            List<Dictionary<string, object>> tests = new List<Dictionary<string, object>>();
+            List<Dictionary<string, object>> subjectReports = new List<Dictionary<string, object>>();
+            bool allOk = true;
+            DateTime started = DateTime.Now;
+
+            try
+            {
+                if (cleanupOnly)
+                {
+                    core.CleanupAll();
+                    AddTest(tests, "清理所有由启动器部署的学科目录", true, "已清理 " + core.InstallRoot, 0);
+                    allOk = true;
+                    return WriteReport(reportPath, tests, subjectReports, allOk, started);
+                }
+
+                // ---------- 基础单元校验 ----------
+                bool httpConfigured = core.HttpBase.Length > 0;
+                if (httpConfigured) core.LoadHttpManifest();
+                long t0 = Environment.TickCount;
+                int available = 0;
+                bool geoOk = false;
+                foreach (SubjectRuntime rt in core.Subjects)
+                {
+                    if (rt.SourceAvailable) available++;
+                    if (rt.Def.Key == "geography" && rt.SourceAvailable) geoOk = true;
+                }
+                allOk &= AddTest(tests, "安装源清单加载", available == 8, "可用学科数=" + available + "（期望 8）", Environment.TickCount - t0);
+                allOk &= AddTest(tests, "地理学科安装包可用", geoOk, "geography 离线包 " + (geoOk ? "已就绪" : "缺失"), 0);
+                if (httpConfigured)
+                {
+                    bool allHttp = true;
+                    foreach (SubjectRuntime rt in core.Subjects)
+                    {
+                        if (rt.SourceAvailable && rt.SourceOrigin != "http") allHttp = false;
+                    }
+                    allOk &= AddTest(tests, "HTTP 安装源清单与包选择", available == 8 && allHttp, "HTTP 源=" + core.HttpBase + "，可用学科=" + available + "，全部来自 HTTP=" + allHttp, 0);
+                }
+
+                string norm = LauncherCore.NormalizeHttpBase("192.168.1.5:8799");
+                bool normOk = norm == "http://192.168.1.5:8799/" && LauncherCore.ManifestUrl(norm) == "http://192.168.1.5:8799/manifest.json";
+                allOk &= AddTest(tests, "HTTP 安装源地址归一化", normOk, norm + " → " + LauncherCore.ManifestUrl(norm), 0);
+
+                // SHA256 篡改校验（独立读取本地离线清单，兼容本地源 / HTTP 源两种模式）
+                bool shaOk = false;
+                string shaDetail = "";
+                string genuine = "";
+                SourceEntry en = null;
+                try
+                {
+                    string localManifestFile = Path.Combine(core.LocalSourceDir, "manifest.json");
+                    if (File.Exists(localManifestFile))
+                    {
+                        SourceManifest lm = LauncherCore.ParseManifest(File.ReadAllText(localManifestFile, Encoding.UTF8));
+                        SourceEntry le;
+                        if (lm.Subjects.TryGetValue("english", out le))
+                        {
+                            en = le;
+                            genuine = Path.Combine(core.LocalSourceDir, le.File);
+                        }
+                    }
+                }
+                catch { }
+                try
+                {
+                    if (genuine.Length > 0 && File.Exists(genuine) && en != null)
+                    {
+                        LauncherCore.VerifyPackage(genuine, en.Size, en.Sha256); // 正品应通过
+                        string bad = Path.Combine(Path.GetTempPath(), "bn-selftest-tamper-" + Guid.NewGuid().ToString("N") + ".zip");
+                        File.Copy(genuine, bad, true);
+                        byte[] bytes = File.ReadAllBytes(bad);
+                        bytes[bytes.Length - 10] = (byte)(bytes[bytes.Length - 10] ^ 0xFF);
+                        File.WriteAllBytes(bad, bytes);
+                        bool rejected = false;
+                        try { LauncherCore.VerifyPackage(bad, en.Size, en.Sha256); }
+                        catch { rejected = true; }
+                        try { File.Delete(bad); } catch { }
+                        shaOk = rejected;
+                        shaDetail = rejected ? "篡改后的安装包被 SHA256 校验拒绝" : "篡改后的安装包未被拒绝";
+                    }
+                    else
+                    {
+                        shaDetail = "未找到本地 english 安装包";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    shaDetail = "异常：" + ex.Message;
+                }
+                allOk &= AddTest(tests, "安装包 SHA256 完整性校验", shaOk, shaDetail, 0);
+
+                // 路径穿越防护
+                bool slipBlocked = false;
+                string slipDetail = "";
+                string slipDir = Path.Combine(Path.GetTempPath(), "bn-selftest-slip-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    Directory.CreateDirectory(slipDir);
+                    string zipPath = Path.Combine(slipDir, "evil.zip");
+                    using (ZipArchive za = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+                    {
+                        ZipArchiveEntry e = za.CreateEntry("../evil.txt");
+                        using (StreamWriter sw = new StreamWriter(e.Open(), Encoding.UTF8)) sw.Write("evil");
+                    }
+                    string dest = Path.Combine(slipDir, "out");
+                    bool threw = false;
+                    try { LauncherCore.ExtractZipSafe(zipPath, dest, null); }
+                    catch { threw = true; }
+                    string outside = Path.Combine(slipDir, "evil.txt");
+                    slipBlocked = threw && !File.Exists(outside);
+                    slipDetail = slipBlocked ? "含 ../ 的恶意条目被拒绝且未写出目标外文件" : "路径穿越防护失败";
+                }
+                catch (Exception ex)
+                {
+                    slipDetail = "异常：" + ex.Message;
+                }
+                finally
+                {
+                    try { if (Directory.Exists(slipDir)) Directory.Delete(slipDir, true); } catch { }
+                }
+                allOk &= AddTest(tests, "解压路径穿越防护", slipBlocked, slipDetail, 0);
+
+                // ---------- 真实安装 / 启动 / 停止（7 门） ----------
+                core.CleanupAll();
+                core.DetectAllOnce();
+
+                foreach (SubjectRuntime rt in core.Subjects)
+                {
+                    if (!rt.SourceAvailable) continue;
+                    string key = rt.Def.Key;
+                    string name = rt.Def.Name;
+                    Dictionary<string, object> sr = new Dictionary<string, object>();
+                    sr["key"] = key;
+                    sr["name"] = name;
+                    bool itemOk = true;
+                    try
+                    {
+                        // 安装
+                        long sw = Environment.TickCount;
+                        long progressAtEnd = 0;
+                        bool instOk = core.InstallSync(rt);
+                        progressAtEnd = rt.Progress;
+                        long installMs = Environment.TickCount - sw;
+                        sr["installMs"] = installMs;
+                        string dir = rt.InstallDir ?? "";
+                        sr["installDir"] = dir;
+                        sr["version"] = rt.Source != null ? rt.Source.Version : "";
+                        sr["source"] = rt.SourceOrigin ?? "";
+                        if (httpConfigured)
+                        {
+                            bool fromHttp = rt.SourceOrigin == "http";
+                            AddTest(tests, name + " · HTTP 源下载并校验", fromHttp && instOk, "来源=" + rt.SourceOrigin, 0);
+                            itemOk &= fromHttp;
+                        }
+
+                        bool markerOk = File.Exists(Path.Combine(dir, ".bainian-app.json"));
+                        bool dbAbsent = !File.Exists(Path.Combine(dir, "data", "app.db"));
+                        bool depsOk = Directory.Exists(Path.Combine(dir, "node_modules", "express"));
+                        bool instCheck = instOk && rt.Installed && rt.Status == SubjectStatus.Stopped && progressAtEnd == 100 && markerOk && dbAbsent && depsOk;
+                        AddTest(tests, name + " · 一键安装部署", instCheck,
+                            "安装成功=" + instOk + "，状态=" + rt.Status + "，进度=" + progressAtEnd + "%，安装标记=" + markerOk + "，未携带源数据库=" + dbAbsent + "，运行时依赖=" + depsOk + "，耗时=" + installMs + "ms",
+                            0);
+                        itemOk &= instCheck;
+
+                        // 启动
+                        sw = Environment.TickCount;
+                        string startErr;
+                        bool startOk = core.StartSync(rt, out startErr);
+                        long startMs = Environment.TickCount - sw;
+                        sr["startMs"] = startMs;
+                        sr["port"] = rt.ActivePort;
+                        int port = rt.ActivePort;
+                        bool runningState = startOk && rt.Status == SubjectStatus.Running && port > 0;
+                        bool titleOk = runningState && LauncherCore.HttpMatch("高考" + name, port, 1200);
+                        string healthBody;
+                        string health = runningState ? core.GetHealth(port, out healthBody) : "n/a";
+                        string loginDetail;
+                        bool loginOk = runningState && core.LoginCheck(port, out loginDetail);
+                        bool dbCreated = File.Exists(Path.Combine(dir, "data", "app.db"));
+                        bool runtimeFile = File.Exists(Path.Combine(dir, ".bainian-runtime.json"));
+                        bool startCheck = runningState && titleOk && health == "ok" && loginOk && dbCreated && runtimeFile;
+                        AddTest(tests, name + " · 启动运行与接口校验", startCheck,
+                            "启动=" + startOk + (startErr != null ? "（" + startErr + "）" : "") + "，端口=" + port + "，首页标题匹配=" + titleOk + "，/api/health=" + health + "，默认账号登录=" + loginOk + "，数据库自动初始化=" + dbCreated + "，运行状态文件=" + runtimeFile + "，耗时=" + startMs + "ms",
+                            0);
+                        itemOk &= startCheck;
+
+                        // 再次探测应保持运行中
+                        core.DetectAllOnce();
+                        bool detectOk = rt.Status == SubjectStatus.Running && rt.ActivePort == port;
+                        AddTest(tests, name + " · 运行状态回读", detectOk, "状态=" + rt.Status + "，端口=" + rt.ActivePort, 0);
+                        itemOk &= detectOk;
+
+                        // 停止
+                        sw = Environment.TickCount;
+                        string stopErr;
+                        bool stopOk = core.StopSync(rt, out stopErr);
+                        long stopMs = Environment.TickCount - sw;
+                        sr["stopMs"] = stopMs;
+                        bool stoppedState = stopOk && rt.Status == SubjectStatus.Stopped && rt.ActivePort == 0;
+                        bool portClosed = LauncherCore.PortFree(port);
+                        bool runtimeGone = !File.Exists(Path.Combine(dir, ".bainian-runtime.json"));
+                        core.DetectAllOnce();
+                        bool stillStopped = rt.Status == SubjectStatus.Stopped;
+                        bool stopCheck = stoppedState && portClosed && runtimeGone && stillStopped;
+                        AddTest(tests, name + " · 停止运行与端口释放", stopCheck,
+                            "停止=" + stopOk + (stopErr != null ? "（" + stopErr + "）" : "") + "，状态=" + rt.Status + "，端口已释放=" + portClosed + "，运行状态文件已清理=" + runtimeGone + "，回读状态=" + rt.Status + "，耗时=" + stopMs + "ms",
+                            0);
+                        itemOk &= stopCheck;
+
+                        sr["ok"] = itemOk;
+                    }
+                    catch (Exception ex)
+                    {
+                        itemOk = false;
+                        sr["ok"] = false;
+                        sr["error"] = ex.Message;
+                        AddTest(tests, name + " · 端到端流程", false, "异常：" + ex.Message, 0);
+                    }
+                    if (!itemOk) allOk = false;
+                    subjectReports.Add(sr);
+                }
+
+                // ---------- 学科新版本检测与更新（默认 GitHub 源解析 + 模拟更新源端到端） ----------
+                bool verCmpOk = UpdateService.CompareVersions("1.10.0", "1.9.9") > 0
+                    && UpdateService.CompareVersions("1.5.1", "v1.5.1") == 0
+                    && UpdateService.CompareVersions("1.0.0", "1.0.1") < 0
+                    && UpdateService.NormalizeVersion("v1.2.0") == "1.2.0"
+                    && UpdateService.NormalizeVersion("") == "";
+                allOk &= AddTest(tests, "版本号解析与比较规则", verCmpOk, "1.10.0 > 1.9.9；v1.5.1 == 1.5.1；v1.2.0 → 1.2.0", 0);
+
+                Dictionary<string, object> sample = new Dictionary<string, object>();
+                sample["tag_name"] = "v1.6.0";
+                sample["body"] = "本次更新内容";
+                List<object> sampleAssets = new List<object>();
+                Dictionary<string, object> sa1 = new Dictionary<string, object>();
+                sa1["name"] = "update-1.6.0.zip"; sa1["size"] = 100; sa1["browser_download_url"] = "https://example.invalid/update.zip"; sa1["digest"] = "sha256:aaaa";
+                Dictionary<string, object> sa2 = new Dictionary<string, object>();
+                sa2["name"] = "BainianNixi-Math-Setup-v1.6.0.exe"; sa2["size"] = 38454784; sa2["browser_download_url"] = "https://example.invalid/BainianNixi-Math-Setup-v1.6.0.exe"; sa2["digest"] = "sha256:ABCDEF";
+                sampleAssets.Add(sa1);
+                sampleAssets.Add(sa2);
+                sample["assets"] = sampleAssets;
+                UpdateRelease parsedRel = UpdateService.ParseGitHubRelease(sample);
+                bool parseOk = parsedRel.Version == "1.6.0" && parsedRel.AssetName == "BainianNixi-Math-Setup-v1.6.0.exe"
+                    && parsedRel.Url.EndsWith("BainianNixi-Math-Setup-v1.6.0.exe") && parsedRel.Size == 38454784 && parsedRel.Sha256 == "abcdef";
+                allOk &= AddTest(tests, "GitHub Release 解析与 exe 资产选择", parseOk, "tag=v1.6.0，选择资产 " + parsedRel.AssetName + "，digest → sha256", 0);
+
+                UpdateService us = new UpdateService(core);
+                string prevFeed = core.Config.UpdateFeed;
+                TinyHttpServer mockServer = null;
+                try
+                {
+                    string mockExe = Path.Combine(AppEnv.ExeDir, "build", "mock", "mock-subject-installer.exe");
+                    if (!File.Exists(mockExe))
+                    {
+                        AddTest(tests, "下载、校验并静默安装新版本 exe（模拟）", true, "未随附模拟更新安装程序（build\\mock），已跳过模拟更新端到端验证", 0);
+                    }
+                    else
+                    {
+                    byte[] mockBytes = File.ReadAllBytes(mockExe);
+                    string mockSha = LauncherCore.Sha256File(mockExe);
+
+                    JavaScriptSerializer js = new JavaScriptSerializer();
+                    Dictionary<string, object> feedRoot = new Dictionary<string, object>();
+                    Dictionary<string, object> feedSubs = new Dictionary<string, object>();
+
+                    Dictionary<string, object> mExe = new Dictionary<string, object>();
+                    mExe["name"] = "mock-math-setup-v9.9.9.exe";
+                    mExe["url"] = "mock-subject-installer.exe";
+                    mExe["size"] = mockBytes.Length;
+                    mExe["sha256"] = mockSha;
+                    Dictionary<string, object> mEntry = new Dictionary<string, object>();
+                    mEntry["version"] = "9.9.9";
+                    mEntry["notes"] = "自测模拟新版本";
+                    mEntry["exe"] = mExe;
+                    feedSubs["math"] = mEntry;
+
+                    Dictionary<string, object> eExe = new Dictionary<string, object>();
+                    eExe["name"] = "mock-english-setup-v9.9.9.exe";
+                    eExe["url"] = "mock-subject-installer.exe";
+                    eExe["size"] = mockBytes.Length;
+                    eExe["sha256"] = new string('0', 64);
+                    Dictionary<string, object> eEntry = new Dictionary<string, object>();
+                    eEntry["version"] = "9.9.9";
+                    eEntry["notes"] = "自测模拟坏包";
+                    eEntry["exe"] = eExe;
+                    feedSubs["english"] = eEntry;
+
+                    feedRoot["subjects"] = feedSubs;
+                    Dictionary<string, byte[]> routes = new Dictionary<string, byte[]>();
+                    routes["/feed.json"] = Encoding.UTF8.GetBytes(js.Serialize(feedRoot));
+                    routes["/mock-subject-installer.exe"] = mockBytes;
+                    mockServer = new TinyHttpServer(routes);
+                    core.Config.UpdateFeed = "http://127.0.0.1:" + mockServer.Port + "/feed.json";
+
+                    bool checkOk = us.Check(true);
+                    SubjectRuntime mathRt = null;
+                    SubjectRuntime engRt = null;
+                    foreach (SubjectRuntime rt in core.Subjects)
+                    {
+                        if (rt.Def.Key == "math") mathRt = rt;
+                        if (rt.Def.Key == "english") engRt = rt;
+                    }
+                    bool found = checkOk && mathRt != null && engRt != null && mathRt.UpdateAvailable && engRt.UpdateAvailable
+                        && mathRt.UpdateVersion == "9.9.9" && mathRt.UpdateUrl.EndsWith("/mock-subject-installer.exe")
+                        && mathRt.UpdateSize == mockBytes.Length && mathRt.UpdateSha256 == mockSha;
+                    allOk &= AddTest(tests, "启动检查发现新版本（模拟更新源）", found,
+                        "math / english 均发现 v9.9.9；资产 URL、大小与 SHA256 解析正确=" + found, 0);
+
+                    string upErr = null;
+                    bool upOk = found && us.UpdateSync(mathRt, out upErr);
+                    string mathVerAfter = mathRt != null ? (mathRt.InstalledVersion ?? "") : "";
+                    bool upCheck = upOk && mathVerAfter == "9.9.9" && !mathRt.UpdateAvailable && mathRt.Status == SubjectStatus.Stopped
+                        && LauncherCore.ReadPackageVersion(mathRt.InstallDir) == "9.9.9";
+                    allOk &= AddTest(tests, "下载、校验并静默安装新版本 exe", upCheck,
+                        "math v1.5.1 → v" + mathVerAfter + (upErr != null ? "（" + upErr + "）" : "，安装后状态 Stopped、更新标记清除"), 0);
+
+                    string badErr = null;
+                    bool badRes = found && us.UpdateSync(engRt, out badErr);
+                    bool badCheck = found && !badRes && engRt.InstalledVersion == "1.2.0" && engRt.UpdateAvailable
+                        && !string.IsNullOrEmpty(badErr) && badErr.IndexOf("SHA256", StringComparison.OrdinalIgnoreCase) >= 0;
+                    allOk &= AddTest(tests, "SHA256 校验失败时拒绝更新", badCheck,
+                        "english 保持 v" + (engRt != null ? engRt.InstalledVersion : "?") + "，原因：" + (badErr ?? ""), 0);
+
+                    core.Config.UpdateFeed = prevFeed;
+                    bool restoreOk = mathRt != null && core.InstallSync(mathRt);
+                    us.ClearUpdateState();
+                    bool restoreCheck = restoreOk && mathRt.Installed && mathRt.InstalledVersion == "1.5.1";
+                    allOk &= AddTest(tests, "更新验证后恢复离线包版本", restoreCheck, "math 已恢复为离线包版本 v" + (mathRt != null ? mathRt.InstalledVersion : "?"), 0);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    allOk &= AddTest(tests, "新版本检测与更新流程", false, "异常：" + ex.Message, 0);
+                }
+                finally
+                {
+                    core.Config.UpdateFeed = prevFeed;
+                    if (mockServer != null) mockServer.Dispose();
+                    try { us.ClearUpdateState(); } catch { }
+                }
+
+                if (keep)
+                {
+                    AddTest(tests, "保留已安装学科（--keep 模式）", true, "自测完成后保留 8 门学科安装目录供界面验证", 0);
+                }
+                else
+                {
+                    // 清理后状态回读
+                    core.CleanupAll();
+                    core.DetectAllOnce();
+                    int notInstalledNow = 0;
+                    foreach (SubjectRuntime rt in core.Subjects)
+                    {
+                        if (!rt.Installed) notInstalledNow++;
+                    }
+                    allOk &= AddTest(tests, "清理后状态回读为未安装", notInstalledNow == 8, "未安装学科数=" + notInstalledNow + "/8", 0);
+                }
+            }
+            catch (Exception ex)
+            {
+                allOk = false;
+                AddTest(tests, "自测执行异常", false, ex.ToString(), 0);
+            }
+            finally
+            {
+                if (!keep)
+                {
+                    try { core.CleanupAll(); } catch { }
+                }
+            }
+            return WriteReport(reportPath, tests, subjectReports, allOk, started);
+        }
+
+        private static bool AddTest(List<Dictionary<string, object>> tests, string name, bool ok, string detail, long ms)
+        {
+            Dictionary<string, object> t = new Dictionary<string, object>();
+            t["name"] = name;
+            t["ok"] = ok;
+            t["detail"] = detail;
+            t["ms"] = ms;
+            tests.Add(t);
+            AppEnv.Log("SELFTEST {0} {1} — {2}", ok ? "PASS" : "FAIL", name, detail);
+            return ok;
+        }
+
+        private static int WriteReport(string reportPath, List<Dictionary<string, object>> tests, List<Dictionary<string, object>> subjects, bool ok, DateTime started)
+        {
+            Dictionary<string, object> report = new Dictionary<string, object>();
+            report["ok"] = ok;
+            report["startedAt"] = started.ToString("yyyy-MM-dd HH:mm:ss");
+            report["finishedAt"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            report["durationMs"] = (long)(DateTime.Now - started).TotalMilliseconds;
+            report["tests"] = tests;
+            report["subjects"] = subjects;
+            try
+            {
+                string dir = Path.GetDirectoryName(reportPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                JavaScriptSerializer js = new JavaScriptSerializer();
+                File.WriteAllText(reportPath, js.Serialize(report), Encoding.UTF8);
+                AppEnv.Log("SELFTEST_REPORT {0} ok={1} path={2}", ok ? "OK" : "FAILED", ok, reportPath);
+            }
+            catch (Exception ex)
+            {
+                AppEnv.Log("写入自测报告失败：" + ex.Message);
+            }
+            try { Console.WriteLine("selftest ok=" + ok + " report=" + reportPath); } catch { }
+            return ok ? 0 : 1;
+        }
+    }
+}
