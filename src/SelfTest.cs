@@ -238,7 +238,7 @@ namespace BainianLauncher
                     subjectReports.Add(sr);
                 }
 
-                // ---------- 学科新版本检测与更新（默认 GitHub 源解析 + 模拟更新源端到端） ----------
+                // ---------- 学科新版本检测与更新（默认码云源解析 + 模拟更新源端到端） ----------
                 bool verCmpOk = UpdateService.CompareVersions("1.10.0", "1.9.9") > 0
                     && UpdateService.CompareVersions("1.5.1", "v1.5.1") == 0
                     && UpdateService.CompareVersions("1.0.0", "1.0.1") < 0
@@ -249,18 +249,60 @@ namespace BainianLauncher
                 Dictionary<string, object> sample = new Dictionary<string, object>();
                 sample["tag_name"] = "v1.6.0";
                 sample["body"] = "本次更新内容";
-                List<object> sampleAssets = new List<object>();
+                sample["created_at"] = "2026-12-29T20:00:00+08:00";
+                // 使用 object[] 模拟 JavaScriptSerializer 对真实码云 JSON 数组的反序列化结果
+                object[] sampleAssets = new object[4];
                 Dictionary<string, object> sa1 = new Dictionary<string, object>();
-                sa1["name"] = "update-1.6.0.zip"; sa1["size"] = 100; sa1["browser_download_url"] = "https://example.invalid/update.zip"; sa1["digest"] = "sha256:aaaa";
+                sa1["name"] = "update-1.6.0.zip"; sa1["browser_download_url"] = "https://example.invalid/update.zip";
                 Dictionary<string, object> sa2 = new Dictionary<string, object>();
-                sa2["name"] = "BainianNixi-Math-Setup-v1.6.0.exe"; sa2["size"] = 38454784; sa2["browser_download_url"] = "https://example.invalid/BainianNixi-Math-Setup-v1.6.0.exe"; sa2["digest"] = "sha256:ABCDEF";
-                sampleAssets.Add(sa1);
-                sampleAssets.Add(sa2);
+                sa2["name"] = "BainianNixi-Math-Setup-v1.6.0.exe"; sa2["browser_download_url"] = "https://example.invalid/BainianNixi-Math-Setup-v1.6.0.exe";
+                Dictionary<string, object> sa3 = new Dictionary<string, object>();
+                sa3["name"] = "SHA256SUMS.txt"; sa3["browser_download_url"] = "https://example.invalid/SHA256SUMS.txt";
+                Dictionary<string, object> sa4 = new Dictionary<string, object>();
+                sa4["name"] = "v1.6.0.zip"; sa4["browser_download_url"] = "https://example.invalid/archive/v1.6.0.zip";
+                sampleAssets[0] = sa1;
+                sampleAssets[1] = sa2;
+                sampleAssets[2] = sa3;
+                sampleAssets[3] = sa4;
                 sample["assets"] = sampleAssets;
-                UpdateRelease parsedRel = UpdateService.ParseGitHubRelease(sample);
+                UpdateRelease parsedRel = UpdateService.ParseGiteeRelease(sample);
+                string sampleSums = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  update-1.6.0.zip\r\n"
+                    + "ABCDEF0123456789abcdef0123456789ABCDEF0123456789abcdef0123456789  BainianNixi-Math-Setup-v1.6.0.exe\r\n";
+                string parsedSha = UpdateService.ParseSha256Sums(sampleSums, parsedRel.AssetName);
                 bool parseOk = parsedRel.Version == "1.6.0" && parsedRel.AssetName == "BainianNixi-Math-Setup-v1.6.0.exe"
-                    && parsedRel.Url.EndsWith("BainianNixi-Math-Setup-v1.6.0.exe") && parsedRel.Size == 38454784 && parsedRel.Sha256 == "abcdef";
-                allOk &= AddTest(tests, "GitHub Release 解析与 exe 资产选择", parseOk, "tag=v1.6.0，选择资产 " + parsedRel.AssetName + "，digest → sha256", 0);
+                    && parsedRel.Url.EndsWith("BainianNixi-Math-Setup-v1.6.0.exe")
+                    && parsedRel.ChecksumsUrl.EndsWith("SHA256SUMS.txt")
+                    && parsedSha == "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+                    && parsedRel.PublishedAt.StartsWith("2026-12-29");
+
+                // 码云发行版页面 JSON（OpenAPI 匿名限流时的回退数据源）
+                Dictionary<string, object> webTag = new Dictionary<string, object>();
+                webTag["name"] = "v1.6.0";
+                object[] webFiles = new object[3];
+                Dictionary<string, object> wf1 = new Dictionary<string, object>();
+                wf1["name"] = "update-1.6.0.zip"; wf1["cli_download_url"] = "https://gitee.com/example/update.zip";
+                Dictionary<string, object> wf2 = new Dictionary<string, object>();
+                wf2["name"] = "BainianNixi-Math-Setup-v1.6.0.exe"; wf2["cli_download_url"] = "https://gitee.com/example/BainianNixi-Math-Setup-v1.6.0.exe";
+                Dictionary<string, object> wf3 = new Dictionary<string, object>();
+                wf3["name"] = "SHA256SUMS.txt"; wf3["download_url"] = "/example/attach_files/1/download/SHA256SUMS.txt";
+                webFiles[0] = wf1; webFiles[1] = wf2; webFiles[2] = wf3;
+                Dictionary<string, object> webInfo = new Dictionary<string, object>();
+                webInfo["description"] = "Web 更新说明";
+                webInfo["created_at"] = "2026-12-29T20:00:00+08:00";
+                webInfo["attach_files"] = webFiles;
+                Dictionary<string, object> webWrap = new Dictionary<string, object>();
+                webWrap["tag"] = webTag;
+                webWrap["release"] = webInfo;
+                Dictionary<string, object> webRoot = new Dictionary<string, object>();
+                webRoot["release"] = webWrap;
+                UpdateRelease webRel = UpdateService.ParseGiteeWebRelease(webRoot);
+                bool webOk = webRel.Version == "1.6.0" && webRel.AssetName == "BainianNixi-Math-Setup-v1.6.0.exe"
+                    && webRel.Url == "https://gitee.com/example/BainianNixi-Math-Setup-v1.6.0.exe"
+                    && webRel.ChecksumsUrl == "https://gitee.com/example/attach_files/1/download/SHA256SUMS.txt"
+                    && webRel.Notes == "Web 更新说明";
+                parseOk = parseOk && webOk;
+                allOk &= AddTest(tests, "码云 Release 解析、exe 资产选择与校验清单解析", parseOk,
+                    "tag=v1.6.0，选择资产 " + parsedRel.AssetName + "，SHA256SUMS → sha256 " + (parsedSha.Length > 16 ? parsedSha.Substring(0, 16) + "…" : parsedSha) + "，网页 JSON 回退解析=" + webOk, 0);
 
                 UpdateService us = new UpdateService(core);
                 string prevFeed = core.Config.UpdateFeed;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -11,7 +12,7 @@ using System.Web.Script.Serialization;
 
 namespace BainianLauncher
 {
-    /// <summary>远端发布信息（GitHub Release 或自定义更新源）。</summary>
+    /// <summary>远端发布信息（码云 Release 或自定义更新源）。</summary>
     public class UpdateRelease
     {
         public string Version = "";
@@ -21,20 +22,22 @@ namespace BainianLauncher
         public long Size;
         public string Sha256 = "";
         public string PublishedAt = "";
+        public string ChecksumsUrl = "";
         public bool NoRelease;
         public string Error = "";
     }
 
     /// <summary>
-    /// 学科新版本检测与更新：默认从 GitHub Releases 读取各学科最新版本与 exe 安装包，
+    /// 学科新版本检测与更新：默认从码云（Gitee）Releases 读取各学科最新版本与 exe 安装包，
     /// 发现新版本时提示用户，下载并校验后静默安装，保留原有学习数据。
     /// </summary>
     public class UpdateService
     {
-        public const string GitHubOwner = "cctvcntv";
-        public const string GitHubRepoPrefix = "gaokao-bainian-nixi-";
+        public const string GiteeOwner = "my2021eof";
+        public const string GiteeRepoPrefix = "gaokao-bainian-nixi-";
         private const int CacheTtlHours = 12;
         private const int HttpTimeoutMs = 10000;
+        private const int MetaTimeoutMs = 8000;
 
         private readonly LauncherCore _core;
         private readonly object _gate = new object();
@@ -45,7 +48,7 @@ namespace BainianLauncher
         private int _promptGeneration;
         private volatile bool _lastCheckOk;
         private volatile string _lastCheckMessage = "";
-        private volatile string _sourceDesc = "GitHub Releases";
+        private volatile string _sourceDesc = "码云 Releases";
         private DateTime _lastCheckTime = DateTime.MinValue;
 
         public bool Checking { get { return _checking; } }
@@ -84,7 +87,7 @@ namespace BainianLauncher
         private string SourceKey()
         {
             string feed = (_core.Config.UpdateFeed ?? "").Trim();
-            return feed.Length == 0 ? "github" : "custom:" + feed;
+            return feed.Length == 0 ? "gitee" : "custom:" + feed;
         }
 
         private bool IsCustomFeed
@@ -158,12 +161,12 @@ namespace BainianLauncher
             }
             try
             {
-                _sourceDesc = IsCustomFeed ? "自定义更新源" : "GitHub Releases";
+                _sourceDesc = IsCustomFeed ? "自定义更新源" : "码云 Releases";
                 bool cacheUsable = LoadCacheIfFresh();
                 bool ok = true;
                 if (forceNetwork || !cacheUsable)
                 {
-                    bool fetched = IsCustomFeed ? FetchCustomFeed() : FetchGitHubAll();
+                    bool fetched = IsCustomFeed ? FetchCustomFeed() : FetchGiteeAll();
                     ok = fetched;
                     if (fetched)
                     {
@@ -197,14 +200,14 @@ namespace BainianLauncher
             }
         }
 
-        // ------------------------------------------------------------------ GitHub Releases
+        // ------------------------------------------------------------------ 码云 Releases（Gitee）
 
-        private bool FetchGitHubAll()
+        private bool FetchGiteeAll()
         {
             bool allOk = true;
             foreach (SubjectRuntime rt in _core.Subjects)
             {
-                UpdateRelease rel = FetchGitHubRelease(rt.Def.Key);
+                UpdateRelease rel = FetchGiteeRelease(rt.Def.Key);
                 if (rel == null)
                 {
                     allOk = false;
@@ -215,18 +218,22 @@ namespace BainianLauncher
             return allOk;
         }
 
-        private UpdateRelease FetchGitHubRelease(string key)
+        private UpdateRelease FetchGiteeRelease(string key)
         {
-            string url = "https://api.github.com/repos/" + GitHubOwner + "/" + GitHubRepoPrefix + key + "/releases/latest";
+            string repo = GiteeRepoPrefix + key;
+            string apiUrl = "https://gitee.com/api/v5/repos/" + GiteeOwner + "/" + repo + "/releases/latest";
+            string apiErr = null;
             try
             {
-                HttpWebRequest req = CreateRequest(url, HttpTimeoutMs);
-                req.Accept = "application/vnd.github+json";
+                HttpWebRequest req = CreateRequest(apiUrl, HttpTimeoutMs);
+                req.Accept = "application/json";
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                 {
                     Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
-                    return ParseGitHubRelease(d);
+                    UpdateRelease rel = ParseGiteeRelease(d);
+                    FillGiteeAssetMeta(rel);
+                    return rel;
                 }
             }
             catch (WebException ex)
@@ -238,69 +245,250 @@ namespace BainianLauncher
                     none.NoRelease = true;
                     return none;
                 }
-                AppEnv.Log("UPDATE_GH_FAIL {0}: {1}", key, ex.Message);
+                apiErr = ex.Message;
+            }
+            catch (Exception ex)
+            {
+                apiErr = ex.Message;
+            }
+            // OpenAPI 匿名访问可能被限流（403 Rate Limit Exceeded）：回退到码云发行版页面 JSON 端点
+            AppEnv.Log("UPDATE_GITEE_API_FALLBACK {0}: {1}", key, apiErr ?? "unknown");
+            return FetchGiteeWebRelease(key, repo);
+        }
+
+        private UpdateRelease FetchGiteeWebRelease(string key, string repo)
+        {
+            string webUrl = "https://gitee.com/" + GiteeOwner + "/" + repo + "/releases/latest";
+            try
+            {
+                HttpWebRequest req = CreateRequest(webUrl, HttpTimeoutMs);
+                req.Accept = "application/json";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    string text = sr.ReadToEnd();
+                    Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(text);
+                    UpdateRelease rel = ParseGiteeWebRelease(d);
+                    FillGiteeAssetMeta(rel);
+                    return rel;
+                }
+            }
+            catch (WebException ex)
+            {
+                HttpWebResponse r = ex.Response as HttpWebResponse;
+                if (r != null && (int)r.StatusCode == 404)
+                {
+                    UpdateRelease none = new UpdateRelease();
+                    none.NoRelease = true;
+                    return none;
+                }
+                AppEnv.Log("UPDATE_GITEE_FAIL {0}: {1}", key, ex.Message);
                 return null;
             }
             catch (Exception ex)
             {
-                AppEnv.Log("UPDATE_GH_FAIL {0}: {1}", key, ex.Message);
+                AppEnv.Log("UPDATE_GITEE_FAIL {0}: {1}", key, ex.Message);
                 return null;
             }
         }
 
-        public static UpdateRelease ParseGitHubRelease(Dictionary<string, object> d)
+        /// <summary>解析码云 OpenAPI Release JSON（tag_name/body/assets），选择 exe 安装包资产。</summary>
+        public static UpdateRelease ParseGiteeRelease(Dictionary<string, object> d)
         {
             UpdateRelease rel = new UpdateRelease();
             if (d == null) { rel.NoRelease = true; return rel; }
             rel.Version = NormalizeVersion(GetStr(d, "tag_name"));
             rel.Notes = Truncate(GetStr(d, "body"), 400);
-            rel.PublishedAt = GetStr(d, "published_at");
+            rel.PublishedAt = GetStr(d, "created_at");
+            if (rel.PublishedAt.Length == 0) rel.PublishedAt = GetStr(d, "published_at");
             if (rel.Version.Length == 0)
             {
                 rel.NoRelease = true;
                 return rel;
             }
             object assetsObj;
-            List<object> assets = null;
-            if (d.TryGetValue("assets", out assetsObj)) assets = assetsObj as List<object>;
-            if (assets != null)
+            IList assets = null;
+            if (d.TryGetValue("assets", out assetsObj)) assets = assetsObj as IList;
+            ApplyGiteeAssets(rel, assets);
+            return rel;
+        }
+
+        /// <summary>解析码云发行版页面 JSON（release.tag.name / release.release.attach_files）。</summary>
+        public static UpdateRelease ParseGiteeWebRelease(Dictionary<string, object> d)
+        {
+            UpdateRelease rel = new UpdateRelease();
+            if (d == null) { rel.NoRelease = true; return rel; }
+            object wrapperObj;
+            Dictionary<string, object> wrapper = null;
+            if (d.TryGetValue("release", out wrapperObj)) wrapper = wrapperObj as Dictionary<string, object>;
+            if (wrapper == null) wrapper = d;
+            object tagObj;
+            Dictionary<string, object> tag = null;
+            if (wrapper.TryGetValue("tag", out tagObj)) tag = tagObj as Dictionary<string, object>;
+            string tagName = tag != null ? GetStr(tag, "name") : GetStr(wrapper, "tag_name");
+            rel.Version = NormalizeVersion(tagName);
+            if (rel.Version.Length == 0)
             {
-                Dictionary<string, object> fallback = null;
-                Dictionary<string, object> preferred = null;
-                foreach (object o in assets)
+                rel.NoRelease = true;
+                return rel;
+            }
+            object infoObj;
+            Dictionary<string, object> info = null;
+            if (wrapper.TryGetValue("release", out infoObj)) info = infoObj as Dictionary<string, object>;
+            if (info == null) info = wrapper;
+            rel.Notes = Truncate(GetStr(info, "description"), 400);
+            if (rel.Notes.Length == 0) rel.Notes = Truncate(GetStr(info, "body"), 400);
+            rel.PublishedAt = GetStr(info, "created_at");
+            if (rel.PublishedAt.Length == 0) rel.PublishedAt = GetStr(info, "published_at");
+
+            object filesObj;
+            IList files = null;
+            if (info.TryGetValue("attach_files", out filesObj)) files = filesObj as IList;
+            if (files == null)
+            {
+                rel.Error = "发布中未找到安装资产";
+                return rel;
+            }
+            List<object> normalized = new List<object>();
+            foreach (object o in files)
+            {
+                Dictionary<string, object> a = o as Dictionary<string, object>;
+                if (a == null) continue;
+                string url = GetStr(a, "cli_download_url");
+                if (url.Length == 0)
                 {
-                    Dictionary<string, object> a = o as Dictionary<string, object>;
-                    if (a == null) continue;
-                    string name = GetStr(a, "name");
-                    if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
-                    string lower = name.ToLowerInvariant();
-                    if (fallback == null) fallback = a;
-                    if (lower.IndexOf("setup") >= 0 || lower.IndexOf("install") >= 0 || name.IndexOf("安装", StringComparison.Ordinal) >= 0)
-                    {
-                        preferred = a;
-                        break;
-                    }
+                    string p = GetStr(a, "download_url");
+                    if (p.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || p.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) url = p;
+                    else if (p.Length > 0) url = "https://gitee.com" + (p.StartsWith("/") ? p : "/" + p);
                 }
-                Dictionary<string, object> pick = preferred ?? fallback;
-                if (pick != null)
+                Dictionary<string, object> n = new Dictionary<string, object>();
+                n["name"] = GetStr(a, "name");
+                n["browser_download_url"] = url;
+                normalized.Add(n);
+            }
+            ApplyGiteeAssets(rel, normalized);
+            return rel;
+        }
+
+        private static void ApplyGiteeAssets(UpdateRelease rel, IList assets)
+        {
+            if (assets == null)
+            {
+                rel.Error = "发布中未找到安装资产";
+                return;
+            }
+            Dictionary<string, object> fallback = null;
+            Dictionary<string, object> preferred = null;
+            Dictionary<string, object> sums = null;
+            foreach (object o in assets)
+            {
+                Dictionary<string, object> a = o as Dictionary<string, object>;
+                if (a == null) continue;
+                string name = GetStr(a, "name");
+                if (name.Length == 0) continue;
+                if (name.IndexOf("SHA256SUMS", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    rel.AssetName = GetStr(pick, "name");
-                    rel.Url = GetStr(pick, "browser_download_url");
-                    rel.Size = GetLong(pick, "size");
-                    string digest = GetStr(pick, "digest");
-                    if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) digest = digest.Substring(7);
-                    rel.Sha256 = digest.Trim().ToLowerInvariant();
+                    if (sums == null) sums = a;
+                    continue;
                 }
-                else
+                if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                string lower = name.ToLowerInvariant();
+                if (fallback == null) fallback = a;
+                if (preferred == null && (lower.IndexOf("setup") >= 0 || lower.IndexOf("install") >= 0 || name.IndexOf("安装", StringComparison.Ordinal) >= 0))
                 {
-                    rel.Error = "发布中未找到 exe 安装包";
+                    preferred = a;
                 }
+            }
+            Dictionary<string, object> pick = preferred ?? fallback;
+            if (pick != null)
+            {
+                rel.AssetName = GetStr(pick, "name");
+                rel.Url = GetStr(pick, "browser_download_url");
+                rel.Size = GetLong(pick, "size");
+                string digest = GetStr(pick, "digest");
+                if (digest.Length == 0) digest = GetStr(pick, "sha256");
+                if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) digest = digest.Substring(7);
+                rel.Sha256 = digest.Trim().ToLowerInvariant();
             }
             else
             {
-                rel.Error = "发布中未找到安装资产";
+                rel.Error = "发布中未找到 exe 安装包";
             }
-            return rel;
+            if (sums != null) rel.ChecksumsUrl = GetStr(sums, "browser_download_url");
+        }
+
+        /// <summary>解析 SHA256SUMS.txt，返回指定资产对应的 SHA256（未找到返回空串）。</summary>
+        public static string ParseSha256Sums(string text, string assetName)
+        {
+            if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(assetName)) return "";
+            string[] lines = text.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (string raw in lines)
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                Match m = Regex.Match(line, @"^([0-9a-fA-F]{64})\s+\*?(.+)$");
+                if (!m.Success) continue;
+                string name = m.Groups[2].Value.Trim();
+                if (string.Equals(name, assetName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return m.Groups[1].Value.ToLowerInvariant();
+                }
+            }
+            return "";
+        }
+
+        /// <summary>码云 Release 接口不返回资产大小与 SHA256：从 SHA256SUMS.txt 取哈希，HEAD 探测安装包大小。</summary>
+        private static void FillGiteeAssetMeta(UpdateRelease rel)
+        {
+            if (rel == null || rel.NoRelease || rel.Url.Length == 0) return;
+            if (rel.Sha256.Length == 0 && rel.ChecksumsUrl.Length > 0)
+            {
+                string text = TryFetchText(rel.ChecksumsUrl, MetaTimeoutMs);
+                if (text.Length > 0)
+                {
+                    rel.Sha256 = ParseSha256Sums(text, rel.AssetName);
+                }
+            }
+            if (rel.Size <= 0)
+            {
+                rel.Size = ProbeContentLength(rel.Url, MetaTimeoutMs);
+            }
+        }
+
+        private static string TryFetchText(string url, int timeoutMs)
+        {
+            try
+            {
+                HttpWebRequest req = CreateRequest(url, timeoutMs);
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    return sr.ReadToEnd();
+                }
+            }
+            catch (Exception ex)
+            {
+                AppEnv.Log("UPDATE_SUMS_FAIL: " + ex.Message);
+                return "";
+            }
+        }
+
+        private static long ProbeContentLength(string url, int timeoutMs)
+        {
+            try
+            {
+                HttpWebRequest req = CreateRequest(url, timeoutMs);
+                req.Method = "HEAD";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    return resp.ContentLength > 0 ? resp.ContentLength : 0;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppEnv.Log("UPDATE_HEAD_FAIL: " + ex.Message);
+                return 0;
+            }
         }
 
         // ------------------------------------------------------------------ 自定义更新源
@@ -797,7 +985,7 @@ namespace BainianLauncher
             {
                 try
                 {
-                    // .NET Framework 默认可能只启用旧版 TLS，GitHub 要求 TLS 1.2+
+                    // .NET Framework 默认可能只启用旧版 TLS，码云（Gitee）要求 TLS 1.2+
                     ServicePointManager.SecurityProtocol = (SecurityProtocolType)(768 | 3072);
                     ServicePointManager.Expect100Continue = false;
                 }

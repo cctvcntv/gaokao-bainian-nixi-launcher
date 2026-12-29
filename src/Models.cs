@@ -107,7 +107,7 @@ namespace BainianLauncher
         public string HttpSource = "";
         public string InstallRoot = "";
         public bool CheckUpdatesOnStartup = true;
-        public string UpdateFeed = ""; // 留空 = 默认 GitHub Releases；可填自定义更新源 URL 或本地 JSON 路径
+        public string UpdateFeed = ""; // 留空 = 默认码云 Releases；可填自定义更新源 URL 或本地 JSON 路径
 
         public static AppConfig Load()
         {

@@ -236,7 +236,7 @@ namespace BainianLauncher
                 using (SolidBrush b = new SolidBrush(Theme.Hex("#22C55E"))) g.FillEllipse(b, panel.X + 28, cy - 15, 30, 30);
                 Theme.DrawCheck(g, new RectangleF(panel.X + 34, cy - 9, 18, 18), Color.White);
                 Theme.DrawText(g, "全部学科均为最新版本", Theme.FUpdateName, Theme.Ink, new RectangleF(panel.X + 72, cy - 20, 380, 20), StringAlignment.Near, StringAlignment.Center);
-                Theme.DrawText(g, "启动器会在启动时自动检查 GitHub 上的学科新版本。", Theme.FSettingsHint, Theme.Muted, new RectangleF(panel.X + 72, cy + 1, 480, 18), StringAlignment.Near, StringAlignment.Center);
+                Theme.DrawText(g, "启动器会在启动时自动检查码云上的学科新版本。", Theme.FSettingsHint, Theme.Muted, new RectangleF(panel.X + 72, cy + 1, 480, 18), StringAlignment.Near, StringAlignment.Center);
             }
             else
             {

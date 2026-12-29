@@ -196,7 +196,7 @@ namespace BainianLauncher
             float knobX = _settingsCheckUpdates ? pill.X + pill.Width - 19 : pill.X + 3;
             using (SolidBrush kb = new SolidBrush(Color.White)) g.FillEllipse(kb, knobX, pill.Y + 3, 16, 16);
             Theme.DrawText(g, "启动时自动检查学科新版本", Theme.FSettingsLabel, toggleHover ? Theme.Brand1 : Theme.Ink2, new RectangleF(d.X + 86, d.Y + 294, 240, 26), StringAlignment.Near, StringAlignment.Center);
-            Theme.DrawText(g, "默认 GitHub Releases 源，发现新版会提示下载安装", Theme.FSettingsHint, Theme.Light, new RectangleF(d.X + 300, d.Y + 294, 300, 26), StringAlignment.Far, StringAlignment.Center);
+            Theme.DrawText(g, "默认码云 Releases 源，发现新版会提示下载安装", Theme.FSettingsHint, Theme.Light, new RectangleF(d.X + 300, d.Y + 294, 300, 26), StringAlignment.Far, StringAlignment.Center);
 
             // 目录信息
             RectangleF ib = new RectangleF(d.X + 28, d.Y + 330, 564, 52);
