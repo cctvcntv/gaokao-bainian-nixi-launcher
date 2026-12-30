@@ -25,31 +25,57 @@ namespace BainianLauncher
 
         private void HandleUpdatePrompt()
         {
-            int gen = _update.PromptGeneration;
-            if (gen == _seenUpdateGen) return;
-            _seenUpdateGen = gen;
-            if (_updatesOpen) return;
-            if (_update.HasAnyUpdate)
+            bool anyOpen = _updatesOpen || _selfUpdOpen;
+            int lgen = _update.LauncherPromptGeneration;
+            if (lgen != _seenLauncherGen)
             {
-                _manualUpdateCheck = false;
-                OpenUpdatesModal();
+                _seenLauncherGen = lgen;
+                if (_update.LauncherHasUpdate && !anyOpen)
+                {
+                    _manualUpdateCheck = false;
+                    OpenSelfUpdateModal();
+                    return;
+                }
             }
-            else if (_manualUpdateCheck)
+            int gen = _update.PromptGeneration;
+            if (gen != _seenUpdateGen)
+            {
+                _seenUpdateGen = gen;
+                if (!anyOpen && _update.HasAnyUpdate)
+                {
+                    _manualUpdateCheck = false;
+                    OpenUpdatesModal();
+                    return;
+                }
+            }
+            if (_manualUpdateCheck && !anyOpen && !_update.Checking && !_update.LauncherChecking)
             {
                 _manualUpdateCheck = false;
-                _core.AddToast(_update.LastCheckOk ? "ok" : "warn", _update.LastCheckOk ? "全部学科均为最新版本" : "检查更新失败，请检查网络连接");
+                if (_update.LauncherHasUpdate)
+                {
+                    OpenSelfUpdateModal();
+                    return;
+                }
+                if (_update.HasAnyUpdate)
+                {
+                    OpenUpdatesModal();
+                    return;
+                }
+                bool ok = _update.LastCheckOk && _update.LauncherLastCheckOk;
+                _core.AddToast(ok ? "ok" : "warn", ok ? "学习启动器与全部学科均为最新版本" : "检查更新失败，请检查网络连接");
             }
         }
 
         private void RequestManualUpdateCheck()
         {
-            if (_update.Checking)
+            if (_update.Checking || _update.LauncherChecking || _update.LauncherApplying)
             {
                 _core.AddToast("ok", "正在检查更新，请稍候…");
                 return;
             }
             _manualUpdateCheck = true;
             _update.StartCheck(true);
+            _update.StartLauncherCheck();
         }
 
         private void OpenUpdatesModal()

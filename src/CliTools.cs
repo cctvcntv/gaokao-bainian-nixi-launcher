@@ -151,6 +151,86 @@ namespace BainianLauncher
             }
         }
 
+        /// <summary>检查码云 launcher 仓库是否有启动器新版本。</summary>
+        public static int SelfCheckReport(string reportPath)
+        {
+            Dictionary<string, object> root = new Dictionary<string, object>();
+            try
+            {
+                LauncherCore core = new LauncherCore();
+                UpdateService us = new UpdateService(core);
+                bool ok = us.CheckLauncher();
+                LauncherRelease rel = us.LauncherLatest;
+                root["ok"] = ok;
+                root["currentVersion"] = UpdateService.CurrentLauncherVersion();
+                root["latestVersion"] = rel != null ? (rel.Version ?? "") : "";
+                root["hasUpdate"] = us.LauncherHasUpdate;
+                root["assetName"] = rel != null ? (rel.AssetName ?? "") : "";
+                root["url"] = rel != null ? (rel.Url ?? "") : "";
+                root["size"] = rel != null ? rel.Size : 0;
+                root["sha256"] = rel != null ? (rel.Sha256 ?? "") : "";
+                root["notes"] = rel != null ? (rel.Notes ?? "") : "";
+                root["publishedAt"] = rel != null ? (rel.PublishedAt ?? "") : "";
+                root["error"] = rel != null ? (rel.Error ?? "") : "";
+                root["message"] = us.LauncherLastCheckMessage ?? "";
+                WriteJson(reportPath, root);
+                return ok ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                root["ok"] = false;
+                root["error"] = ex.Message;
+                try { WriteJson(reportPath, root); } catch { }
+                return 1;
+            }
+        }
+
+        /// <summary>真实执行启动器自更新：检查 → 下载校验 → 启动更新助手自替换并重启。</summary>
+        public static int SelfUpdateReport(string reportPath, bool relaunch)
+        {
+            Dictionary<string, object> root = new Dictionary<string, object>();
+            try
+            {
+                LauncherCore core = new LauncherCore();
+                UpdateService us = new UpdateService(core);
+                bool checkOk = us.CheckLauncher();
+                LauncherRelease rel = us.LauncherLatest;
+                string cur = UpdateService.CurrentLauncherVersion();
+                string latest = rel != null ? (rel.Version ?? "") : "";
+                root["ok"] = false;
+                root["checkOk"] = checkOk;
+                root["currentVersion"] = cur;
+                root["latestVersion"] = latest;
+                root["assetName"] = rel != null ? (rel.AssetName ?? "") : "";
+                root["url"] = rel != null ? (rel.Url ?? "") : "";
+                root["size"] = rel != null ? rel.Size : 0;
+                root["sha256"] = rel != null ? (rel.Sha256 ?? "") : "";
+                root["hasUpdate"] = us.LauncherHasUpdate;
+                if (!us.LauncherHasUpdate)
+                {
+                    root["error"] = "启动器已是最新版本或检查失败（当前 v" + cur + "，远端 v" + latest + "）";
+                    WriteJson(reportPath, root);
+                    return 1;
+                }
+                string relaunchArgs = relaunch ? ("--updated-from " + cur + " --updated-to " + latest) : "";
+                string err;
+                bool applied = us.ApplyLauncherUpdateSync(relaunchArgs, out err);
+                root["ok"] = applied;
+                root["error"] = err ?? "";
+                root["relaunch"] = relaunch;
+                root["restartPending"] = us.LauncherRestartPending;
+                WriteJson(reportPath, root);
+                return applied ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                root["ok"] = false;
+                root["error"] = ex.Message;
+                try { WriteJson(reportPath, root); } catch { }
+                return 1;
+            }
+        }
+
         private static void WriteJson(string path, Dictionary<string, object> root)
         {
             string dir = Path.GetDirectoryName(path);

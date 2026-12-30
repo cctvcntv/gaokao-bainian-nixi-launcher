@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -28,9 +29,24 @@ namespace BainianLauncher
         public string Error = "";
     }
 
+    /// <summary>启动器自身的新版本发布信息（码云 launcher 仓库 Releases）。</summary>
+    public class LauncherRelease
+    {
+        public string Version = "";
+        public string Notes = "";
+        public string AssetName = "";
+        public string Url = "";
+        public long Size;
+        public string Sha256 = "";
+        public string PublishedAt = "";
+        public string ChecksumsUrl = "";
+        public bool NoRelease;
+        public string Error = "";
+    }
+
     /// <summary>
-    /// 学科新版本检测与更新：默认从码云（Gitee）Releases 读取各学科最新版本与 exe 安装包，
-    /// 发现新版本时提示用户，下载并校验后静默安装，保留原有学习数据。
+    /// 学科与启动器新版本检测与更新：默认从码云（Gitee）Releases 读取最新版本与资产，
+    /// 学科支持 exe 安装器与便携包 zip 更新；启动器自身支持下载新版 exe 后自替换并重启。
     /// </summary>
     public class UpdateService
     {
@@ -54,6 +70,20 @@ namespace BainianLauncher
         private DateTime _lastCheckTime = DateTime.MinValue;
         private DateTime _cacheCheckedAtUtc = DateTime.MinValue;
 
+        // 启动器自身更新
+        private readonly object _launcherGate = new object();
+        private volatile bool _launcherChecking;
+        private int _launcherApplyingInt;
+        private int _launcherPromptGen;
+        private volatile bool _launcherLastOk;
+        private volatile string _launcherMsg = "";
+        private DateTime _launcherLastCheck = DateTime.MinValue;
+        private LauncherRelease _launcherLatest;
+        private volatile int _launcherProgress;
+        private volatile string _launcherStage = "";
+        private volatile string _launcherError = "";
+        private volatile bool _launcherRestartPending;
+
         public bool Checking { get { return _checking; } }
         public int PromptGeneration { get { return _promptGeneration; } }
         public bool LastCheckOk { get { return _lastCheckOk; } }
@@ -62,6 +92,45 @@ namespace BainianLauncher
         public string SourceDescription { get { return _sourceDesc; } }
 
         public static string CacheFile { get { return Path.Combine(AppEnv.AppDataDir, "update-cache.json"); } }
+
+        public bool LauncherChecking { get { return _launcherChecking; } }
+        public bool LauncherApplying { get { return _launcherApplyingInt == 1; } }
+        public int LauncherPromptGeneration { get { return _launcherPromptGen; } }
+        public bool LauncherLastCheckOk { get { return _launcherLastOk; } }
+        public string LauncherLastCheckMessage { get { return _launcherMsg; } }
+        public DateTime LauncherLastCheckTime { get { return _launcherLastCheck; } }
+        public int LauncherProgress { get { return _launcherProgress; } }
+        public string LauncherStage { get { return _launcherStage; } }
+        public string LauncherError { get { return _launcherError; } }
+        public bool LauncherRestartPending { get { return _launcherRestartPending; } set { _launcherRestartPending = value; } }
+
+        public LauncherRelease LauncherLatest
+        {
+            get { lock (_launcherGate) { return _launcherLatest; } }
+        }
+
+        public bool LauncherHasUpdate
+        {
+            get
+            {
+                LauncherRelease rel;
+                lock (_launcherGate) { rel = _launcherLatest; }
+                if (rel == null || rel.NoRelease || rel.Version.Length == 0 || rel.Url.Length == 0) return false;
+                return CompareVersions(rel.Version, CurrentLauncherVersion()) > 0;
+            }
+        }
+
+        /// <summary>当前启动器版本（From AssemblyVersion，格式 x.y.z）。</summary>
+        public static string CurrentLauncherVersion()
+        {
+            try
+            {
+                Version v = Assembly.GetExecutingAssembly().GetName().Version;
+                if (v == null) return "0.0.0";
+                return v.Major + "." + v.Minor + "." + v.Build;
+            }
+            catch { return "0.0.0"; }
+        }
 
         public UpdateService(LauncherCore core)
         {
@@ -1159,6 +1228,389 @@ namespace BainianLauncher
             catch (Exception ex)
             {
                 AppEnv.Log("写入更新标记失败：" + ex.Message);
+            }
+        }
+
+        // ------------------------------------------------------------------ 启动器自身更新（码云 launcher 仓库）
+
+        public void StartLauncherStartupCheck()
+        {
+            if (!_core.Config.CheckUpdatesOnStartup) return;
+            Thread t = new Thread(delegate() { CheckLauncher(); });
+            t.IsBackground = true;
+            t.Name = "bn-launcher-check";
+            t.Start();
+        }
+
+        public void StartLauncherCheck()
+        {
+            Thread t = new Thread(delegate() { CheckLauncher(); });
+            t.IsBackground = true;
+            t.Name = "bn-launcher-check";
+            t.Start();
+        }
+
+        public void StartLauncherUpdate(string relaunchArgs)
+        {
+            if (_launcherApplyingInt == 1) return;
+            Thread t = new Thread(delegate()
+            {
+                string err;
+                ApplyLauncherUpdateSync(relaunchArgs, out err);
+            });
+            t.IsBackground = true;
+            t.Name = "bn-launcher-update";
+            t.Start();
+        }
+
+        /// <summary>检查码云 launcher 仓库最新发行版，与当前启动器版本比较。</summary>
+        public bool CheckLauncher()
+        {
+            lock (_launcherGate)
+            {
+                if (_launcherChecking) return false;
+                _launcherChecking = true;
+            }
+            try
+            {
+                LauncherRelease rel = FetchLauncherRelease();
+                bool ok = rel != null;
+                if (ok)
+                {
+                    lock (_launcherGate) { _launcherLatest = rel; }
+                }
+                bool has = ok && rel != null && !rel.NoRelease && rel.Version.Length > 0 && rel.Url.Length > 0
+                    && CompareVersions(rel.Version, CurrentLauncherVersion()) > 0;
+                _launcherLastOk = ok;
+                _launcherMsg = ok ? (has ? "发现启动器新版本 v" + rel.Version : "启动器已是最新版本") : "检查启动器更新失败（请检查网络连接）";
+                _launcherLastCheck = DateTime.Now;
+                AppEnv.Log("LAUNCHER_UPDATE_CHECK {0} current={1} latest={2} hasUpdate={3} err={4}",
+                    ok ? "OK" : "FAIL", CurrentLauncherVersion(), rel != null ? rel.Version : "", has, rel != null ? (rel.Error ?? "") : "");
+                return ok;
+            }
+            catch (Exception ex)
+            {
+                _launcherLastOk = false;
+                _launcherMsg = ex.Message;
+                _launcherLastCheck = DateTime.Now;
+                AppEnv.Log("LAUNCHER_UPDATE_CHECK_EX: " + ex.Message);
+                return false;
+            }
+            finally
+            {
+                _launcherChecking = false;
+                Interlocked.Increment(ref _launcherPromptGen);
+            }
+        }
+
+        private LauncherRelease FetchLauncherRelease()
+        {
+            string repo = "gaokao-bainian-nixi-launcher";
+            string apiUrl = "https://gitee.com/api/v5/repos/" + GiteeOwner + "/" + repo + "/releases/latest";
+            string apiErr = null;
+            try
+            {
+                HttpWebRequest req = CreateRequest(apiUrl, HttpTimeoutMs);
+                req.Accept = "application/json";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
+                    LauncherRelease rel = ParseLauncherRelease(d);
+                    FillLauncherAssetMeta(rel);
+                    return rel;
+                }
+            }
+            catch (WebException ex)
+            {
+                HttpWebResponse r = ex.Response as HttpWebResponse;
+                if (r != null && (int)r.StatusCode == 404)
+                {
+                    LauncherRelease none = new LauncherRelease();
+                    none.NoRelease = true;
+                    return none;
+                }
+                apiErr = ex.Message;
+            }
+            catch (Exception ex)
+            {
+                apiErr = ex.Message;
+            }
+            AppEnv.Log("LAUNCHER_UPDATE_API_FALLBACK: " + (apiErr ?? "unknown"));
+            string webUrl = "https://gitee.com/" + GiteeOwner + "/" + repo + "/releases/latest";
+            try
+            {
+                HttpWebRequest req = CreateRequest(webUrl, HttpTimeoutMs);
+                req.Accept = "application/json";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
+                    LauncherRelease rel = ParseLauncherWebRelease(d);
+                    FillLauncherAssetMeta(rel);
+                    return rel;
+                }
+            }
+            catch (WebException ex)
+            {
+                HttpWebResponse r = ex.Response as HttpWebResponse;
+                if (r != null && (int)r.StatusCode == 404)
+                {
+                    LauncherRelease none = new LauncherRelease();
+                    none.NoRelease = true;
+                    return none;
+                }
+                AppEnv.Log("LAUNCHER_UPDATE_FETCH_FAIL: " + ex.Message);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                AppEnv.Log("LAUNCHER_UPDATE_FETCH_FAIL: " + ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>解析码云 OpenAPI Release JSON（tag_name/body/assets），选择启动器 exe 资产。</summary>
+        public static LauncherRelease ParseLauncherRelease(Dictionary<string, object> d)
+        {
+            LauncherRelease rel = new LauncherRelease();
+            if (d == null) { rel.NoRelease = true; return rel; }
+            rel.Version = NormalizeVersion(GetStr(d, "tag_name"));
+            rel.Notes = Truncate(GetStr(d, "body"), 300);
+            rel.PublishedAt = GetStr(d, "created_at");
+            if (rel.PublishedAt.Length == 0) rel.PublishedAt = GetStr(d, "published_at");
+            if (rel.Version.Length == 0) { rel.NoRelease = true; return rel; }
+            object assetsObj;
+            IList assets = null;
+            if (d.TryGetValue("assets", out assetsObj)) assets = assetsObj as IList;
+            ApplyLauncherAssets(rel, assets);
+            return rel;
+        }
+
+        /// <summary>解析码云发行版页面 JSON（release.tag.name / release.release.attach_files）。</summary>
+        public static LauncherRelease ParseLauncherWebRelease(Dictionary<string, object> d)
+        {
+            LauncherRelease rel = new LauncherRelease();
+            if (d == null) { rel.NoRelease = true; return rel; }
+            object wrapperObj;
+            Dictionary<string, object> wrapper = null;
+            if (d.TryGetValue("release", out wrapperObj)) wrapper = wrapperObj as Dictionary<string, object>;
+            if (wrapper == null) wrapper = d;
+            object tagObj;
+            Dictionary<string, object> tag = null;
+            if (wrapper.TryGetValue("tag", out tagObj)) tag = tagObj as Dictionary<string, object>;
+            string tagName = tag != null ? GetStr(tag, "name") : GetStr(wrapper, "tag_name");
+            rel.Version = NormalizeVersion(tagName);
+            if (rel.Version.Length == 0) { rel.NoRelease = true; return rel; }
+            object infoObj;
+            Dictionary<string, object> info = null;
+            if (wrapper.TryGetValue("release", out infoObj)) info = infoObj as Dictionary<string, object>;
+            if (info == null) info = wrapper;
+            rel.Notes = Truncate(GetStr(info, "description"), 300);
+            if (rel.Notes.Length == 0) rel.Notes = Truncate(GetStr(info, "body"), 300);
+            rel.PublishedAt = GetStr(info, "created_at");
+            if (rel.PublishedAt.Length == 0) rel.PublishedAt = GetStr(info, "published_at");
+            object filesObj;
+            IList files = null;
+            if (info.TryGetValue("attach_files", out filesObj)) files = filesObj as IList;
+            if (files == null)
+            {
+                rel.Error = "发布中未找到启动器资产";
+                return rel;
+            }
+            List<object> normalized = new List<object>();
+            foreach (object o in files)
+            {
+                Dictionary<string, object> a = o as Dictionary<string, object>;
+                if (a == null) continue;
+                string url = GetStr(a, "cli_download_url");
+                if (url.Length == 0)
+                {
+                    string p = GetStr(a, "download_url");
+                    if (p.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || p.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) url = p;
+                    else if (p.Length > 0) url = "https://gitee.com" + (p.StartsWith("/") ? p : "/" + p);
+                }
+                Dictionary<string, object> n = new Dictionary<string, object>();
+                n["name"] = GetStr(a, "name");
+                n["browser_download_url"] = url;
+                normalized.Add(n);
+            }
+            ApplyLauncherAssets(rel, normalized);
+            return rel;
+        }
+
+        private static void ApplyLauncherAssets(LauncherRelease rel, IList assets)
+        {
+            if (assets == null)
+            {
+                rel.Error = "发布中未找到启动器资产";
+                return;
+            }
+            Dictionary<string, object> launcherExe = null;
+            Dictionary<string, object> otherExe = null;
+            Dictionary<string, object> sums = null;
+            foreach (object o in assets)
+            {
+                Dictionary<string, object> a = o as Dictionary<string, object>;
+                if (a == null) continue;
+                string name = GetStr(a, "name");
+                if (name.Length == 0) continue;
+                if (name.IndexOf("SHA256SUMS", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    if (sums == null) sums = a;
+                    continue;
+                }
+                if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                string lower = name.ToLowerInvariant();
+                if (lower.IndexOf("fullsuite") >= 0 || lower.IndexOf("setup") >= 0 || name.IndexOf("安装", StringComparison.Ordinal) >= 0)
+                {
+                    if (otherExe == null) otherExe = a;
+                    continue;
+                }
+                if (lower.IndexOf("launcher") >= 0)
+                {
+                    if (launcherExe == null) launcherExe = a;
+                }
+                else if (otherExe == null) otherExe = a;
+            }
+            Dictionary<string, object> pick = launcherExe ?? otherExe;
+            if (pick != null)
+            {
+                rel.AssetName = GetStr(pick, "name");
+                rel.Url = GetStr(pick, "browser_download_url");
+                rel.Size = GetLong(pick, "size");
+                string digest = GetStr(pick, "digest");
+                if (digest.Length == 0) digest = GetStr(pick, "sha256");
+                if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) digest = digest.Substring(7);
+                rel.Sha256 = digest.Trim().ToLowerInvariant();
+            }
+            else
+            {
+                rel.Error = "发布中未找到启动器 exe 资产";
+            }
+            if (sums != null) rel.ChecksumsUrl = GetStr(sums, "browser_download_url");
+        }
+
+        private static void FillLauncherAssetMeta(LauncherRelease rel)
+        {
+            if (rel == null || rel.NoRelease || rel.Url.Length == 0) return;
+            if (rel.Sha256.Length == 0 && rel.ChecksumsUrl.Length > 0)
+            {
+                string text = TryFetchText(rel.ChecksumsUrl, MetaTimeoutMs);
+                if (text.Length > 0) rel.Sha256 = ParseSha256Sums(text, rel.AssetName);
+            }
+            if (rel.Size <= 0) rel.Size = ProbeContentLength(rel.Url, MetaTimeoutMs);
+        }
+
+        /// <summary>下载新版启动器并校验，随后以新 exe 作为更新助手等待当前进程退出后自替换并重启。</summary>
+        public bool ApplyLauncherUpdateSync(string relaunchArgs, out string error)
+        {
+            error = null;
+            if (Interlocked.CompareExchange(ref _launcherApplyingInt, 1, 0) != 0)
+            {
+                error = "启动器正在更新中";
+                return false;
+            }
+            try
+            {
+                _launcherProgress = 0;
+                _launcherStage = "准备下载…";
+                _launcherError = "";
+                LauncherRelease rel = LauncherLatest;
+                if (rel == null || rel.NoRelease || rel.Version.Length == 0 || rel.Url.Length == 0) throw new Exception("当前没有可用的启动器新版本");
+                if (CompareVersions(rel.Version, CurrentLauncherVersion()) <= 0) throw new Exception("启动器已是最新版本 v" + CurrentLauncherVersion());
+                if (string.IsNullOrEmpty(rel.Sha256)) throw new Exception("启动器发行版缺少 SHA256 校验值，已取消自动更新");
+
+                string dir = Path.Combine(Path.GetTempPath(), "BainianNixiSelfUpdate");
+                Directory.CreateDirectory(dir);
+                string tempNew = Path.Combine(dir, "BainianNixi-Launcher-v" + rel.Version + ".exe");
+                string currentExe = Process.GetCurrentProcess().MainModule.FileName;
+
+                AppEnv.Log("LAUNCHER_UPDATE_BEGIN target=v{0} url={1}", rel.Version, rel.Url);
+                HttpWebResponse resp = null;
+                try
+                {
+                    HttpWebRequest req = CreateRequest(rel.Url, 20000);
+                    req.ReadWriteTimeout = 20000;
+                    resp = (HttpWebResponse)req.GetResponse();
+                }
+                catch (Exception ex)
+                {
+                    throw new Exception("下载新版启动器失败：" + ex.Message);
+                }
+                using (resp)
+                using (Stream s = resp.GetResponseStream())
+                using (FileStream fs = new FileStream(tempNew, FileMode.Create, FileAccess.Write, FileShare.Read))
+                {
+                    long total = resp.ContentLength > 0 ? resp.ContentLength : rel.Size;
+                    byte[] buf = new byte[65536];
+                    long done = 0;
+                    int lastPct = -1;
+                    int n;
+                    while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        fs.Write(buf, 0, n);
+                        done += n;
+                        int pct = total > 0 ? (int)(3 + done * 76 / total) : 40;
+                        if (pct > _launcherProgress) _launcherProgress = Math.Min(80, pct);
+                        if (pct != lastPct)
+                        {
+                            _launcherStage = "正在下载 v" + rel.Version + " · " + AppEnv.FormatBytes(done) + (total > 0 ? " / " + AppEnv.FormatBytes(total) : "");
+                            lastPct = pct;
+                        }
+                    }
+                }
+                _launcherProgress = 82;
+                _launcherStage = "正在校验新版启动器…";
+                VerifyUpdateFile(tempNew, rel.Size, rel.Sha256);
+                try
+                {
+                    string fileVer = NormalizeVersion(FileVersionInfo.GetVersionInfo(tempNew).FileVersion);
+                    if (fileVer.Length > 0 && CompareVersions(fileVer, rel.Version) < 0)
+                    {
+                        throw new Exception("下载的启动器版本校验失败（文件 v" + fileVer + "，期望 v" + rel.Version + "）");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (ex.Message.IndexOf("版本校验失败", StringComparison.Ordinal) >= 0) throw;
+                }
+
+                _launcherProgress = 95;
+                _launcherStage = "正在重启并替换启动器…";
+                int pid = Process.GetCurrentProcess().Id;
+                StringBuilder argLine = new StringBuilder();
+                argLine.Append("--selfupdate-apply ").Append(pid).Append(" \"").Append(currentExe).Append("\"");
+                if (!string.IsNullOrEmpty(relaunchArgs))
+                {
+                    argLine.Append(" --relaunch \"").Append(relaunchArgs.Replace("\"", "")).Append("\"");
+                }
+                ProcessStartInfo psi = new ProcessStartInfo(tempNew, argLine.ToString());
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.WorkingDirectory = dir;
+                using (Process helper = Process.Start(psi))
+                {
+                    if (helper == null) throw new Exception("无法启动启动器更新助手进程");
+                }
+                _launcherProgress = 100;
+                _launcherStage = "正在重启启动器…";
+                _launcherRestartPending = true;
+                AppEnv.Log("LAUNCHER_UPDATE_SPAWNED version={0} current={1} target={2}", rel.Version, currentExe, tempNew);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                _launcherError = ex.Message;
+                _launcherStage = "更新失败";
+                _launcherProgress = 0;
+                AppEnv.Log("LAUNCHER_UPDATE_FAIL: " + ex.Message);
+                return false;
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _launcherApplyingInt, 0);
             }
         }
 

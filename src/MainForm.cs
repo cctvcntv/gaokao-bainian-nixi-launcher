@@ -96,6 +96,7 @@ namespace BainianLauncher
         {
             base.OnShown(e);
             _update.StartStartupCheck();
+            _update.StartLauncherStartupCheck();
         }
 
         public static RectangleF CardRect(int i)
@@ -143,7 +144,7 @@ namespace BainianLauncher
 
                 if (st == SubjectStatus.Installing || st == SubjectStatus.Starting || st == SubjectStatus.Stopping) fast = true;
                 if (st == SubjectStatus.Running) anyRunning = true;
-                if (rt.IsUpdating) fast = true;
+                if (rt.IsUpdating || _update.LauncherApplying) fast = true;
                 fp = fp * 31 + (int)st;
                 fp = fp * 31 + (rt.Installed ? 1 : 0);
                 fp = fp * 31 + rt.ActivePort;
@@ -163,12 +164,26 @@ namespace BainianLauncher
             fp = fp * 31 + _core.SourceSummary.GetHashCode();
             fp = fp * 31 + (_settingsOpen ? 1 : 0);
             fp = fp * 31 + (_updatesOpen ? 1 : 0);
+            fp = fp * 31 + (_selfUpdOpen ? 1 : 0);
             fp = fp * 31 + (_hoverKey ?? "").GetHashCode();
             fp = fp * 31 + (_pressedKey ?? "").GetHashCode();
             fp = fp * 31 + (_update.Checking ? 1 : 0);
             fp = fp * 31 + _update.PromptGeneration;
+            fp = fp * 31 + (_update.LauncherChecking ? 1 : 0);
+            fp = fp * 31 + _update.LauncherPromptGeneration;
+            fp = fp * 31 + (_update.LauncherApplying ? 1 : 0);
+            fp = fp * 31 + _update.LauncherProgress;
+            fp = fp * 31 + (_update.LauncherStage ?? "").GetHashCode();
+            fp = fp * 31 + (_update.LauncherError ?? "").GetHashCode();
             DrainToasts();
             HandleUpdatePrompt();
+            if (_update.LauncherRestartPending)
+            {
+                _update.LauncherRestartPending = false;
+                _timer.Stop();
+                Close();
+                return;
+            }
 
             bool changed = fp != _lastFingerprint;
             _lastFingerprint = fp;
@@ -213,6 +228,7 @@ namespace BainianLauncher
             DrawFooter(g);
             if (_settingsOpen) DrawSettings(g);
             if (_updatesOpen) DrawUpdates(g);
+            if (_selfUpdOpen) DrawSelfUpdate(g);
             DrawToast(g);
 
             // 1px 外描边，让圆角更利落
@@ -797,6 +813,7 @@ namespace BainianLauncher
 
         private string HitTest(PointF pt)
         {
+            if (_selfUpdOpen) return HitTestSelfUpdate(pt);
             if (_updatesOpen) return HitTestUpdates(pt);
             if (_settingsOpen) return HitTestSettings(pt);
             if (CloseR.Contains(pt)) return "win-close";
@@ -829,6 +846,7 @@ namespace BainianLauncher
             if (key == "win-close" || key == "win-min" || key == "link-dir" || key == "link-settings" || key == "link-update") return true;
             if (key == "settings-save" || key == "settings-cancel" || key == "settings-browse" || key == "settings-close" || key == "settings-ports-reset") return true;
             if (key.StartsWith("upd:")) return true;
+            if (key.StartsWith("selfupd:")) return true;
             if (key.StartsWith("subj:"))
             {
                 return key.EndsWith(":install") || key.EndsWith(":start") || key.EndsWith(":stop") || key.EndsWith(":learn") || key.EndsWith(":updates");
@@ -880,7 +898,7 @@ namespace BainianLauncher
             if (e.Button != MouseButtons.Left) return;
             PointF pt = ToLogical(e.Location);
             string key = HitTest(pt);
-            if (key.Length == 0 && !_settingsOpen)
+            if (key.Length == 0 && !_settingsOpen && !_selfUpdOpen)
             {
                 NativeMethods.BeginWindowDrag(Handle);
                 return;
@@ -908,6 +926,7 @@ namespace BainianLauncher
             if (key == "link-update") { RequestManualUpdateCheck(); return; }
             if (key == "link-dir") { _core.OpenInstallRoot(); return; }
             if (key == "link-settings") { OpenSettingsModal(); return; }
+            if (key.StartsWith("selfupd:")) { ExecuteSelfUpdateAction(key); return; }
             if (key.StartsWith("upd:")) { ExecuteUpdateAction(key); return; }
             if (key == "settings-toggle") { _settingsCheckUpdates = !_settingsCheckUpdates; Invalidate(); return; }
             if (key == "settings-ports-reset") { ResetPortsToDefault(); return; }
@@ -934,7 +953,12 @@ namespace BainianLauncher
             base.OnKeyDown(e);
             if (e.KeyCode == Keys.Escape)
             {
-                if (_updatesOpen)
+                if (_selfUpdOpen)
+                {
+                    CloseSelfUpdateModal();
+                    e.Handled = true;
+                }
+                else if (_updatesOpen)
                 {
                     CloseUpdatesModal();
                     e.Handled = true;
@@ -951,9 +975,10 @@ namespace BainianLauncher
         {
             bool updating = false;
             foreach (SubjectRuntime rt in _core.Subjects) if (rt.IsUpdating) updating = true;
-            if (_core.AnyInstalling || updating)
+            bool launcherUpdating = _update != null && _update.LauncherApplying;
+            if (_core.AnyInstalling || updating || launcherUpdating)
             {
-                DialogResult dr = MessageBox.Show(this, "有学科正在安装或更新，确定要退出吗？\r\n退出后本次操作将中断，稍后重新操作即可。", "高考百日逆袭 · 学习启动器", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                DialogResult dr = MessageBox.Show(this, "有学科正在安装或更新，或启动器正在更新，确定要退出吗？\r\n退出后本次操作将中断，稍后重新操作即可。", "高考百日逆袭 · 学习启动器", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dr != DialogResult.Yes)
                 {
                     e.Cancel = true;

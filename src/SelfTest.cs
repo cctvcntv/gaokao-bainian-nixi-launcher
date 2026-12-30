@@ -354,6 +354,30 @@ namespace BainianLauncher
                 allOk &= AddTest(tests, "码云便携包发行版解析（无 exe 时回退 Portable.zip）", portableParseOk,
                     "tag=v1.4.0，类型=" + portableRel.AssetKind + "，选择资产 " + portableRel.AssetName + "，已排除源码归档 v1.4.0.zip", 0);
 
+                // 启动器自身更新：从 launcher 仓库 Release 中应选中 BainianNixi-Launcher-vX.exe，排除 FullSuite/Setup 安装包
+                Dictionary<string, object> selfSample = new Dictionary<string, object>();
+                selfSample["tag_name"] = "v9.8.7";
+                selfSample["body"] = "启动器更新说明";
+                selfSample["created_at"] = "2026-12-30T10:00:00+08:00";
+                object[] selfAssets = new object[4];
+                Dictionary<string, object> sl1 = new Dictionary<string, object>();
+                sl1["name"] = "BainianNixi-FullSuite-Setup-v9.8.7.exe"; sl1["browser_download_url"] = "https://example.invalid/FullSuite.exe"; sl1["size"] = 50000000;
+                Dictionary<string, object> sl2 = new Dictionary<string, object>();
+                sl2["name"] = "BainianNixi-Launcher-v9.8.7.exe"; sl2["browser_download_url"] = "https://example.invalid/Launcher.exe"; sl2["size"] = 170000;
+                Dictionary<string, object> sl3 = new Dictionary<string, object>();
+                sl3["name"] = "BainianNixi-OfflineSources-v9.8.7.zip"; sl3["browser_download_url"] = "https://example.invalid/Sources.zip";
+                Dictionary<string, object> sl4 = new Dictionary<string, object>();
+                sl4["name"] = "SHA256SUMS.txt"; sl4["browser_download_url"] = "https://example.invalid/SHA256SUMS.txt";
+                selfAssets[0] = sl1; selfAssets[1] = sl2; selfAssets[2] = sl3; selfAssets[3] = sl4;
+                selfSample["assets"] = selfAssets;
+                LauncherRelease selfRel = UpdateService.ParseLauncherRelease(selfSample);
+                bool selfParseOk = selfRel.Version == "9.8.7" && selfRel.AssetName == "BainianNixi-Launcher-v9.8.7.exe"
+                    && selfRel.Url.EndsWith("Launcher.exe") && selfRel.Size == 170000
+                    && selfRel.ChecksumsUrl.EndsWith("SHA256SUMS.txt")
+                    && UpdateService.CompareVersions(selfRel.Version, UpdateService.CurrentLauncherVersion()) > 0;
+                allOk &= AddTest(tests, "码云启动器 Release 解析与启动器资产选择", selfParseOk,
+                    "tag=v9.8.7，选择资产 " + selfRel.AssetName + "（已排除 FullSuite 安装包），当前启动器 v" + UpdateService.CurrentLauncherVersion() + "，可判定有新版=" + selfParseOk, 0);
+
                 UpdateService us = new UpdateService(core);
                 string prevFeed = core.Config.UpdateFeed;
                 TinyHttpServer mockServer = null;
