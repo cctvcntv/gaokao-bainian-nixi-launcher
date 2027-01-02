@@ -270,6 +270,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-full-installer.p
 - **运行中覆盖升级**（`build\factory-upgrade2\`）：在数学服务运行中重新执行全套安装包 `--silent` 覆盖升级，日志出现 `STOP_SUBJECT_SERVICE pid=27892`、`INSTALL_OK`；升级后 `data\app.db` 前后长度保持 4096、`data\uploads` 哨兵文件保留，数学服务可重新启动并就绪。
 - **卸载验证**（`build\factory-un1\`、`build\factory-un2\`）：`卸载.exe --silent` 保留学科与学习数据且启动器目录完全移除（`appDirExists=False`、`subjectsExist=True`、`keepFile=True`）；`卸载.exe --silent --all` 后启动器目录、学科目录与配置目录全部移除（`appDirExists=False`、`subjectsExists=False`、`configDirExists=False`）。
 - **界面自动化**：`tools\ui-port-input.ps1` 真实键鼠输入验证端口校验、保存与默认源归一化（`sourceDir` 写回空串、`ports.chinese=18892`）通过；`tools\ui-update.ps1` 模拟更新流验证更新弹窗新副标题、3 门学科更新到 v9.9.9 与卡片版本回读通过（截图 `build\shots\update-*.png`）。
+- **旧版 GUI 自更新实测（v1.2.0 → v1.2.1）**：隔离目录放入 v1.2.0 启动器副本，启动后自动从码云发现 v1.2.1 并弹出「发现启动器新版本 v1.2.1」弹窗（截图 `build\shots\selfupd-1-modal-s.png`，显示当前 v1.2.0 → 最新版 v1.2.1、更新包 179.5 KB）；点击「立即更新」后日志记录 `LAUNCHER_UPDATE_BEGIN`、`SELFUPDATE_APPLIED`、`LAUNCHER_UPDATED to=1.2.1`，目标 exe 文件版本变为 `1.2.1.0`、SHA256 `7a114c51…` 与 GitHub/码云发行资产一致；新版以 `--updated-from 1.2.0 --updated-to 1.2.1` 重启并复查 `hasUpdate=False`。
 
 ---
 
