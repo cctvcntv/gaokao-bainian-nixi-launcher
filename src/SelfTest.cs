@@ -64,13 +64,17 @@ namespace BainianLauncher
                 core.Config.Ports["math"] = 18887;
                 int customPref = core.GetPreferredPort(core.Subjects[1].Def);
                 List<int> customCands = core.GetCandidatePorts(core.Subjects[1].Def);
+                core.Config.Ports["math"] = 65500;
+                List<int> highCands = core.GetCandidatePorts(core.Subjects[1].Def);
+                bool highCandsOk = highCands.Count == 1 && highCands[0] == 65500;
                 core.Config.Ports.Remove("math");
                 bool portCfgOk = LauncherCore.IsValidPort(1024) && LauncherCore.IsValidPort(65535)
                     && !LauncherCore.IsValidPort(1023) && !LauncherCore.IsValidPort(65536) && !LauncherCore.IsValidPort(0)
                     && customPref == 18887 && customCands.Count > 0 && customCands[0] == 18887 && customCands.Contains(18987)
+                    && highCandsOk
                     && core.GetPreferredPort(core.Subjects[1].Def) == prevMathPref;
                 allOk &= AddTest(tests, "端口配置校验与自定义候选端口", portCfgOk,
-                    "有效范围 1024–65535；math 覆盖 18887 生效且备用端口含 18987；清除后恢复默认 " + prevMathPref, 0);
+                    "有效范围 1024–65535；math 覆盖 18887 生效且备用端口含 18987；覆盖 65500 时备用端口不超过 65535（候选数=" + highCands.Count + "）；清除后恢复默认 " + prevMathPref, 0);
 
                 // 内置 Node.js 运行时 Windows 7 兼容补丁校验（导入表不含 Windows 8+ 独占 API）
                 string runtimeDetail;

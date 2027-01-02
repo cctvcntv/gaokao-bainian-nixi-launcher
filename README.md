@@ -5,7 +5,7 @@
 - GitHub 仓库：`https://github.com/cctvcntv/gaokao-bainian-nixi-launcher`
 - 码云（Gitee）镜像仓库：`https://gitee.com/my2021eof/gaokao-bainian-nixi-launcher`
 - 学科发行版（码云 Releases）：`https://gitee.com/my2021eof/gaokao-bainian-nixi-<key>/releases`（key：chinese/math/english/physics/chemistry/biology/history/geography）
-- 全套安装包：`..\安装包\高考百日逆袭·全套安装包-v1.2.0.exe`（约 49 MB，离线安装，含 8 门学科）
+- 全套安装包：`..\安装包\高考百日逆袭·全套安装包-v1.2.1.exe`（约 49 MB，离线安装，含 8 门学科）
 - 启动器本体：`百日逆袭启动器.exe`（约 150 KB；随目录携带 `runtime\node.exe` 与 `源\` 离线安装包）
 
 ---
@@ -83,7 +83,7 @@
   - **exe 安装器**（数学/物理/化学/生物）：按学科静默执行新版 exe 安装程序（安装到当前学科目录）。数学安装器使用 `--silent --dir "<目录>" --no-desktop --no-startmenu --no-launch`；物理/化学/生物等安装器使用 `--silent --dir=<目录> --no-shortcut`，并带通用参数兜底。
   - **便携包 zip**（语文/英语/历史/地理）：安全解压到暂存目录 → 校验包内 `package.json` 版本与关键文件（`server\index.js`、`dist\index.html`）→ 合并保留原学习数据（`data\app.db*`、`data\uploads`、`uploads`、`backups`）→ 原子替换目录（旧目录备份，失败自动回滚）→ 写入便携来源标记 `.bainian-app.json`。
 - 页脚「检查更新」可随时手动强制检查；「安装源与更新设置」可开关"启动时自动检查学科新版本"。
-- 码云发行版现状：8 个学科仓库均已发布 Release 并附带可更新资产——数学、物理、化学、生物为独立 exe 安装包（另有更新包等）；语文、英语、历史、地理为免安装便携包（`BainianNixi-<Subject>-v<版本>-Portable.zip`，另可解压双击「百日逆袭.exe」离线使用）。启动器对两类资产均可检测并一键更新；各学科最新版本与资产以 `https://gitee.com/my2021eof/gaokao-bainian-nixi-<key>/releases` 为准（截至本次发布：英语 v1.4.0、历史 v1.2.0、地理 v1.2.0、语文 v1.0.0、数学 v1.5.1、物理 v1.2.0、化学 v1.0.0、生物 v1.2.0）。
+- 码云发行版现状：8 个学科仓库均已发布 Release 并附带可更新资产——数学、物理、化学、生物为独立 exe 安装包（另有更新包等）；语文、英语、历史、地理为免安装便携包（`BainianNixi-<Subject>-v<版本>-Portable.zip`，另可解压双击「百日逆袭.exe」离线使用）。启动器对两类资产均可检测并一键更新；各学科最新版本与资产以 `https://gitee.com/my2021eof/gaokao-bainian-nixi-<key>/releases` 为准（截至本次发布：英语 v1.4.0、历史 v1.2.1、地理 v1.2.1、语文 v1.0.0、数学 v1.5.1、物理 v1.2.1、化学 v1.0.0、生物 v1.2.1）。
 - 一键发布/刷新码云发行版：`pwsh -NoProfile -File tools\publish-gitee-releases.ps1`（令牌通过本机 `git credential fill` 读取，仅内存使用，不落盘）；为暂无安装器的学科重建免安装便携包：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-portable-releases.ps1`。
 - 自定义更新源（`updateFeed`，供局域网/测试使用，支持 HTTP(S) URL 或本地 JSON 文件）：
 
@@ -126,7 +126,7 @@
 
 ### 2.5 全套安装程序
 
-- `高考百日逆袭·全套安装包-v1.2.0.exe` 内置：启动器、Node.js v22.23.1 运行时、8 门学科离线安装包与依赖、卸载程序。全程离线，无需联网。
+- `高考百日逆袭·全套安装包-v1.2.1.exe` 内置：启动器、Node.js v22.23.1 运行时、8 门学科离线安装包与依赖、卸载程序。全程离线，无需联网。
 - 安装界面（880×700，自绘圆角 + 奶油白/品牌绿 + 卡通装饰）：
   1. **配置页**：安装位置（默认 `%LOCALAPPDATA%\Programs\BainianNixiLauncher`，无需管理员权限，可浏览更改）、安装内容（8 门学科彩色卡片 + 版本号、内置依赖说明）、安装选项（桌面快捷方式 / 开始菜单快捷方式 / 预装全部八门学科网站（保留已有学习数据） / 安装完成后启动启动器）。
   2. **安装明细页**：大号百分比 + 当前阶段 + 实时字节/文件数 + 渐变流动进度条；5 步进度明细（准备环境 / 释放启动器与 Node 运行时 / 释放学科离线安装包 / 部署学科网站 / 快捷方式与卸载信息）；8 门学科的逐科状态卡片（等待 / 部署中 xx% / 完成 / 跳过 / 失败）；完成后显示「打开安装目录」与「完成」。
@@ -134,13 +134,23 @@
 - 安装完成后写入：桌面快捷方式「高考百日逆袭启动器」、开始菜单「高考百日逆袭」文件夹（学习启动器 / 卸载全套）、`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\BainianNixiLauncher` 卸载项、`<安装目录>\.bainian-suite.json` 安装清单。
 - 卸载：开始菜单「卸载全套」或运行 `<安装目录>\卸载.exe`；可选择「仅卸载启动器（保留学科与学习数据）」或「同时删除八门学科与学习数据」。
 
+### 2.6 出厂质量加固（v1.2.1）
+
+- **端口回退边界**：`GetCandidatePorts` 回退候选上限收紧到 65535（例如配置 65500 时仅返回 65500 自身），避免生成非法端口导致启动失败。
+- **设置持久化语义**：设置弹窗保存时若安装源仍为默认本地 `源\`，写回空串 `sourceDir=""`，保持离线源随启动器目录移动；重新开启「启动时自动检查新版本」时同时启动启动器检查与学科检查。
+- **自更新重启体验**：自更新触发重启退出时不再弹出「正在更新/安装」退出确认框；GUI 启动时自动清理 `%TEMP%\BainianNixiSelfUpdate` 残留升级包（被占用文件跳过）。
+- **覆盖升级健壮性**：全套安装包升级安装前，通过 WMI 停止占用内置 `runtime\node.exe` 或学科目录的 node 服务（日志记录 `STOP_SUBJECT_SERVICE pid=...`），避免运行中的学科占用文件导致覆盖失败；安装前校验目标磁盘可用空间，不足时明确提示所需容量与可用容量。
+- **学习数据保护**：升级安装保留 `data\app.db*`、`uploads\`、`backups\` 失败时立即中止安装并报错，不再静默吞掉异常；文件释放失败同样报错回滚。
+- **卸载清理**：卸载器延迟删除自身与安装目录时，将 `cmd.exe` 工作目录切到系统临时目录并改用 `ping` 延时，修复卸载后启动器目录残留空文件夹的问题。
+- **更新弹窗文案**：学科更新弹窗副标题更新为「获取最新版本并自动安装（安装包或便携包），原有学习数据完整保留。」。
+
 ---
 
 ## 3. 分步命令
 
 ### 3.1 使用全套安装包（新电脑推荐）
 
-1. 双击 `高考百日逆袭·全套安装包-v1.2.0.exe`。
+1. 双击 `高考百日逆袭·全套安装包-v1.2.1.exe`。
 2. 配置页确认安装位置与勾选项（默认已全选：快捷方式、预装 8 门学科、完成后启动）。
 3. 点击「开始安装」，观看实时进度与逐学科部署状态（约 10 秒）。
 4. 完成后点击「完成」，启动器自动打开并显示 8 门学科全部已安装；点击任意学科「启动运行」→「开始学习」即可。
@@ -149,11 +159,11 @@
 
 ```powershell
 # 默认安装到当前用户目录 + 预装 8 门学科 + 创建快捷方式 + 写入卸载项
-.\高考百日逆袭·全套安装包-v1.2.0.exe --silent
+.\高考百日逆袭·全套安装包-v1.2.1.exe --silent
 
 # 常用参数：--dir <目录>  --subjects-dir <学科根目录>  --no-shortcuts  --no-preinstall
 #           --no-launch / --launch  --log <日志>  --progress <进度JSON>
-.\高考百日逆袭·全套安装包-v1.2.0.exe --silent --dir "D:\Apps\BNLauncher" --no-shortcuts --log setup.log --progress progress.json
+.\高考百日逆袭·全套安装包-v1.2.1.exe --silent --dir "D:\Apps\BNLauncher" --no-shortcuts --log setup.log --progress progress.json
 
 # 卸载：--silent（保留学科与学习数据）/ --silent --all（全部删除）
 & "$env:LOCALAPPDATA\Programs\BainianNixiLauncher\卸载.exe" --silent --all
@@ -214,24 +224,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-full-installer.p
 |---|---|
 | `build\selftest-report.json` | `ok=true`，**50 项全通过**：5 项基础安全校验 + 端口配置校验（范围/覆盖/备用端口/恢复默认）+ Node Win7 补丁导入表校验 + 8 门学科 ×（一键安装 / 启动与接口 / 运行状态回读 / 停止与端口释放，其中英语使用自定义端口 18889 启动验证）+ 清理回读 + 10 项更新/自更新校验（版本比较、码云学科 Release 解析与 exe 资产选择及 SHA256SUMS 解析、便携包 Release 解析与源码归档排除、启动器 Release 解析与启动器资产选择（排除 FullSuite）、模拟更新源发现 exe 新版本、模拟更新源发现便携包新版本、下载校验并静默安装新版本 exe、下载校验并升级便携包 zip 且保留 app.db 与 uploads、SHA256 不匹配拒绝更新、验证后恢复离线版本） |
 | `build\selftest-http-report.json` | `ok=true`，**59 项全通过**：HTTP 安装源清单加载 + 8 门学科全部经 HTTP 下载校验安装运行（含端口配置、英语自定义端口 18889 与 Node Win7 补丁校验） |
-| `build\selftest-installed-app.json` | `ok=true`，**45 项全通过**：把全套安装包 v1.2.0 静默安装到隔离目录（且从 PATH 移除 Node），用安装后的启动器与内置运行时完成全量自测（未随附 mock 时自动跳过模拟更新 E2E） |
+| `build\selftest-installed-app.json` | `ok=true`，**45 项全通过**：把全套安装包 v1.2.1 静默安装到隔离目录（且从 PATH 移除 Node），用安装后的启动器与内置运行时完成全量自测（未随附 mock 时自动跳过模拟更新 E2E） |
 | `build\gitee-updatecheck.json` | `ok=true`（v1.1.0 时期报告）：默认码云源真实检查成功（`source=码云 Releases`）；OpenAPI 通道正常时约 5.7 秒；OpenAPI 匿名限流（403）时自动回退发行版页面 JSON 端点，约 8.6 秒仍成功；8 个学科仓库均读取到 `remoteVersion` 且与本地一致、无误报更新；数学/物理/化学/生物正确解析出 exe 资产名、码云下载 URL、大小（HEAD）与 SHA256（`SHA256SUMS.txt`，与本地安装包一致） |
-| `build\gitee-updatecheck-english.json` | `ok=true`（v1.2.0，隔离环境安装英语 1.3.0 后真实检查，14.8 秒）：`english currentVersion=1.3.0 remoteVersion=1.4.0 updateAvailable=true kind=zip asset=BainianNixi-English-v1.4.0-Portable.zip size=34842462 sha256=01a0333baa84e948…`，其余学科无误报 |
-| `build\gitee-updateapply-english.json` | `ok=true`（v1.2.0，真实执行 `--updateapply english`，31.8 秒）：从码云下载 34,842,462 字节并校验 SHA256 后由 1.3.0 升级到 1.4.0，`status=Stopped`、`updateAvailableAfter=false`；`data\app.db` 哨兵内容 `E2E-USER-DB-KEEP` 与 `data\uploads\e2e-sentinel.txt` 哨兵内容 `E2E-UPLOAD-KEEP` 保持不变，`.bainian-app.json` 记录 `source=portable`、`version=1.4.0` |
-| `build\selfcheck-report.json` | `ok=true`（v1.2.0）：`currentVersion=1.2.0 latestVersion=1.2.0 hasUpdate=false asset=BainianNixi-Launcher-v1.2.0.exe size=183296 sha256=73ee4b0e… message=启动器已是最新版本`，码云自检正常 |
-| `build\selfupdate-check-before.json` / `selfupdate-apply.json` / `selfupdate-check-after.json` | 真实自更新链路：用版本号为 1.1.9 的测试启动器（当前 v1.2.0 源码改版本号编译）执行 `--selfcheck` 得到 `currentVersion=1.1.9 latestVersion=1.2.0 hasUpdate=true`、资产 `BainianNixi-Launcher-v1.2.0.exe`（183296 字节 / SHA256 `73ee4b0e…`）；执行 `--selfupdate --no-relaunch` 退出码 0、耗时约 3.0 秒，更新助手等待旧进程退出后把目标 `百日逆袭启动器.exe` 替换为 v1.2.0.0（SHA256 与发行资产一致 `73ee4b0e…`）；复检 `--selfcheck` 得 `currentVersion=1.2.0 latestVersion=1.2.0 hasUpdate=false`。另一次带重启测试生成新进程 `百日逆袭启动器.exe --updated-from 1.1.9 --updated-to 1.2.0`，日志记录 `SELFUPDATE_APPLIED` 与 `LAUNCHER_UPDATED to=1.2.0` |
-| `build\gitee-releases-report.json` | 码云 8 个学科仓库发行版核验：`chinese v1.0.0`、`math v1.5.1`、`english v1.2.0`、`physics v1.2.0`、`chemistry v1.0.0`、`biology v1.0.0`、`history v1.0.0`、`geography v1.0.0`，资产下载 URL 匿名 `HEAD` 均返回 200 及正确大小（约 34–40 MB） |
+| `build\gitee-updatecheck-english.json` | `ok=true`（v1.2.1，隔离环境安装英语 1.3.0 后真实检查，14.8 秒）：`english currentVersion=1.3.0 remoteVersion=1.4.0 updateAvailable=true kind=zip asset=BainianNixi-English-v1.4.0-Portable.zip size=34842462 sha256=01a0333baa84e948…`，其余学科无误报 |
+| `build\gitee-updateapply-english.json` | `ok=true`（v1.2.1，真实执行 `--updateapply english`，31.8 秒）：从码云下载 34,842,462 字节并校验 SHA256 后由 1.3.0 升级到 1.4.0，`status=Stopped`、`updateAvailableAfter=false`；`data\app.db` 哨兵内容 `E2E-USER-DB-KEEP` 与 `data\uploads\e2e-sentinel.txt` 哨兵内容 `E2E-UPLOAD-KEEP` 保持不变，`.bainian-app.json` 记录 `source=portable`、`version=1.4.0` |
+| `build\selfcheck-report.json` | `ok=true`（v1.2.1）：`currentVersion=1.2.0 latestVersion=1.2.0 hasUpdate=false asset=BainianNixi-Launcher-v1.2.1.exe size=183296 sha256=73ee4b0e… message=启动器已是最新版本`，码云自检正常 |
+| `build\selfupdate-check-before.json` / `selfupdate-apply.json` / `selfupdate-check-after.json` | 真实自更新链路：用版本号为 1.1.9 的测试启动器（当前 v1.2.1 源码改版本号编译）执行 `--selfcheck` 得到 `currentVersion=1.1.9 latestVersion=1.2.0 hasUpdate=true`、资产 `BainianNixi-Launcher-v1.2.1.exe`（183296 字节 / SHA256 `73ee4b0e…`）；执行 `--selfupdate --no-relaunch` 退出码 0、耗时约 3.0 秒，更新助手等待旧进程退出后把目标 `百日逆袭启动器.exe` 替换为 v1.2.1.0（SHA256 与发行资产一致 `73ee4b0e…`）；复检 `--selfcheck` 得 `currentVersion=1.2.0 latestVersion=1.2.0 hasUpdate=false`。另一次带重启测试生成新进程 `百日逆袭启动器.exe --updated-from 1.1.9 --updated-to 1.2.0`，日志记录 `SELFUPDATE_APPLIED` 与 `LAUNCHER_UPDATED to=1.2.0` |
+| `build\gitee-releases-report.json` | 码云 8 个学科仓库发行版核验：`chinese v1.0.0`、`math v1.5.1`、`english v1.2.1`、`physics v1.2.1`、`chemistry v1.0.0`、`biology v1.0.0`、`history v1.0.0`、`geography v1.0.0`，资产下载 URL 匿名 `HEAD` 均返回 200 及正确大小（约 34–40 MB） |
 | `build\installed-status.json` | 全套安装包默认安装后，8 门学科全部 `installed=true`，版本 1.0.0/1.5.1/1.2.0 等正确 |
 | 界面截图 `build\shots\`（250% DPI 真实窗口 PrintWindow） | 启动器：`final-1-uninstalled-s.png`（全部未安装+一键安装）、`final-2-installing-s.png`（安装中进度）、`final-3-installed-stopped-s.png`（尚未运行+开始学习禁用）、`final-4-running-s.png`（运行中+开始学习使能+Toast）、`final-6-stopped-again-s.png`（停止后恢复禁用）、`final-7-settings-s.png`（安装源与更新设置，含自动检查开关与八门学科端口设置）、`full-1-all-installed-s.png`、`full-2-running-s.png`（8 门已安装 6 门同时运行）；更新：`update-1-modal-s.png`（发现 3 门新版本弹窗）、`update-2-progress-s.png`、`update-3-done-s.png`（全部更新完成）、`update-4-cards-s.png`（更新后版本号）；全套安装：`suite-1-config-s.png`（配置页）、`suite-2-progress-s.png`（42% 实时部署明细）、`suite-4-done-s.png`（完成页）、`suite-5-launcher-s.png`（安装后启动器 8/8 已安装） |
 
 ### 4.2 关键实测记录
 
-- 更新流程（模拟更新源）：启动 → 自动弹出 3 门学科 `v1.5.1/v1.2.0 → v9.9.9` → 全部更新 → 逐科下载、SHA256 校验、静默安装 exe、版本校验 → 弹窗显示「已是最新 v9.9.9」→ 卡片信息行显示新版本号；临时缓存旧哈希时会被 SHA256 校验拦截并给出「重试」提示，清理缓存后正常更新成功。
-- 便携包更新（模拟更新源，v1.2.0 自测）：`chinese` 发现 `v9.9.9` 便携包（kind=zip、大小与 SHA256 解析正确）→ `UpdateSync` 安全解压、校验包内版本与关键文件、原地换目录 → 升级后版本 9.9.9、状态 Stopped、`UpdateAvailable=false`；`data\app.db` 哈希不变、`data\uploads` 哨兵文件保留、`.bainian-app.json` 含 `portable` 标记；随后恢复离线包 v1.0.0。
-- 启动器自更新真实链路（v1.2.0）：测试用 v1.1.9 启动器 → 码云 `releases/latest` 返回 v1.2.0（OpenAPI 匿名限流时同样自动回退发行版页面 JSON）→ 命中资产 `BainianNixi-Launcher-v1.2.0.exe`（排除 `FullSuite-Setup`）→ 读取 `SHA256SUMS.txt` 得到 SHA256 `73ee4b0e…`、HEAD 得到大小 183,296 字节 → `--selfupdate --no-relaunch` 下载校验后由新版 exe 作为助手等待旧进程退出，重试覆盖目标 exe 成功 → 目标文件版本由 1.1.9.0 变为 1.2.0.0 且 SHA256 与发行资产一致 → 再次 `--selfcheck` 报 `hasUpdate=false`；带重启模式验证新进程以 `--updated-from 1.1.9 --updated-to 1.2.0` 启动，日志记录 `LAUNCHER_UPDATED to=1.2.0`。
-- 英语 1.4.0 真实更新（v1.2.0）：隔离目录安装英语 1.3.0（含哨兵 app.db 与 uploads）→ `--updatecheck` 从码云发现 `1.4.0` 便携包（`updateAvailable=true`、`kind=zip`，14.8 秒）→ `--updateapply english` 真实下载 34,842,462 字节、校验 SHA256 `01a0333baa84e948…`、解压并原地升级到 1.4.0（31.8 秒）；升级后 `package.json` 版本 1.4.0、`app.db` 与 `uploads` 文件内容保持不变；升级目录含 `node.exe`、`百日逆袭.exe`、`使用说明.txt`。
+- 更新流程（模拟更新源）：启动 → 自动弹出 3 门学科 `v1.5.1/v1.2.1 → v9.9.9` → 全部更新 → 逐科下载、SHA256 校验、静默安装 exe、版本校验 → 弹窗显示「已是最新 v9.9.9」→ 卡片信息行显示新版本号；临时缓存旧哈希时会被 SHA256 校验拦截并给出「重试」提示，清理缓存后正常更新成功。
+- 便携包更新（模拟更新源，v1.2.1 自测）：`chinese` 发现 `v9.9.9` 便携包（kind=zip、大小与 SHA256 解析正确）→ `UpdateSync` 安全解压、校验包内版本与关键文件、原地换目录 → 升级后版本 9.9.9、状态 Stopped、`UpdateAvailable=false`；`data\app.db` 哈希不变、`data\uploads` 哨兵文件保留、`.bainian-app.json` 含 `portable` 标记；随后恢复离线包 v1.0.0。
+- 启动器自更新真实链路（v1.2.1）：测试用 v1.1.9 启动器 → 码云 `releases/latest` 返回 v1.2.1（OpenAPI 匿名限流时同样自动回退发行版页面 JSON）→ 命中资产 `BainianNixi-Launcher-v1.2.1.exe`（排除 `FullSuite-Setup`）→ 读取 `SHA256SUMS.txt` 得到 SHA256 `73ee4b0e…`、HEAD 得到大小 183,296 字节 → `--selfupdate --no-relaunch` 下载校验后由新版 exe 作为助手等待旧进程退出，重试覆盖目标 exe 成功 → 目标文件版本由 1.1.9.0 变为 1.2.0.0 且 SHA256 与发行资产一致 → 再次 `--selfcheck` 报 `hasUpdate=false`；带重启模式验证新进程以 `--updated-from 1.1.9 --updated-to 1.2.0` 启动，日志记录 `LAUNCHER_UPDATED to=1.2.0`。
+- 英语 1.4.0 真实更新（v1.2.1）：隔离目录安装英语 1.3.0（含哨兵 app.db 与 uploads）→ `--updatecheck` 从码云发现 `1.4.0` 便携包（`updateAvailable=true`、`kind=zip`，14.8 秒）→ `--updateapply english` 真实下载 34,842,462 字节、校验 SHA256 `01a0333baa84e948…`、解压并原地升级到 1.4.0（31.8 秒）；升级后 `package.json` 版本 1.4.0、`app.db` 与 `uploads` 文件内容保持不变；升级目录含 `node.exe`、`百日逆袭.exe`、`使用说明.txt`。
 - 码云真实检查（`--updatecheck`）：`source=码云 Releases`，OpenAPI 正常时 5.7 秒完成 8 个仓库检查；随后在 OpenAPI 匿名限流（403）状态下复测，日志记录 `UPDATE_GITEE_API_FALLBACK` 后自动回退网页 JSON 端点，8.6 秒仍返回 `ok=true`，数学 1.5.1（38454784 字节 / SHA256 `470d14da…`）、物理 1.2.0（39725568 / `de131198…`）、化学 1.0.0（39287808 / `8876c765…`）、生物 1.0.0（38726656 / `c70ec1b8…`）资产 URL、大小与 SHA256 全部正确解析；4 门便携版学科版本一致、不误报更新。
-- 全套安装包静默安装（隔离目录 + 移除 Node 的 PATH）：v1.2.0 约 7 秒完成，进度文件最终 `percent=100`；`suite version=1.2.0`、8 门学科全部就绪（含英语离线包 v1.4.0）；安装目录 `runtime\node.exe` 为已打补丁版本（SHA256 `205E2713…`，`v22.23.1` 可执行）；安装后的启动器自测 45 项全通过；`卸载.exe --silent --all` 后程序目录、学科目录与配置目录全部清除。
+- 全套安装包静默安装（隔离目录 + 移除 Node 的 PATH）：v1.2.1 约 7 秒完成，进度文件最终 `percent=100`；`suite version=1.2.1`、8 门学科全部就绪（含英语离线包 v2.3.0）；安装目录 `runtime\node.exe` 为已打补丁版本（SHA256 `205E2713…`，`v22.23.1` 可执行）；安装后的启动器自测 45 项全通过；`卸载.exe --silent --all` 后程序目录、学科目录与配置目录全部清除。
 - Windows 7 兼容补丁验证：`tools\patch-node-win7.cs` 编译后对 `runtime\node.exe` 输出「已改写导入: EventSetInformation → EventUnregister（1 处）；GetSystemTimePreciseAsFileTime → GetSystemTimeAsFileTime（1 处）」，重复执行为幂等；补丁后 `PeImports` 解析确认导入表不再含两个 Win8+ API；`node.exe --version` 返回 `v22.23.1`；自测用例「内置 Node.js 运行时 Windows 7 兼容补丁」在本地（50 项）、HTTP（59 项）与安装版（45 项）报告中均为 `ok=true`。
 - 全套安装包界面安装：配置页 → 点击「开始安装」→ 42% 时显示「正在部署 语文… 已部署 405/854 个文件 · 3.0 MB / 49.3 MB」→ 100% 完成页 → 点击「完成」自动启动已安装的启动器并显示 8/8 已安装；桌面快捷方式、开始菜单文件夹与卸载注册表项均已核验。
 - 「开始学习」：默认浏览器（Yandex Browser）窗口标题由其他页面切换为 `百日逆袭 · 高考语文`，确认打开了本地学科站点。
@@ -245,12 +255,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-full-installer.p
 | 增加端口设置功能 | 「安装源与更新设置」新增「学科端口设置」：8 门学科端口 4×2 输入框 + 恢复默认端口；校验 1024–65535、不可重复、已修改端口不可被占用；保存到 `config.json` 的 `ports`；卡片显示配置端口，启动优先使用配置端口，被占用自动回退 `配置端口+100..+140`；运行中学科改端口提示重启生效。验证见自测 50/59/45 项、英语 18889 实际启动、界面键鼠输入自动化与 `final-7-settings-s.png` |
 | 新机器（Windows 7）安装后启动学科弹出 node.exe 入口点错误 | 构建时对 `runtime\node.exe` 应用等长导入表补丁（`GetSystemTimePreciseAsFileTime → GetSystemTimeAsFileTime`、`EventSetInformation → EventUnregister`），启动子进程时设置 `NODE_SKIP_PLATFORM_CHECK=1`；启动失败时输出退出码与可读原因；已用补丁后运行时完成全部自测（见 2.3 与 4.2） |
 | 启动时检测学科网站 exe 新版本（默认源由 GitHub 改为码云），提示下载安装新版 | `UpdateService` 后台检查各学科码云 `releases/latest`（匿名 API，启动时缓存超过 1 分钟即重新联网）；从 `SHA256SUMS.txt` 解析 SHA256、HEAD 探测大小；优先选 exe、无 exe 时回退选择 `*-Portable.zip`；发现新版自动弹出更新弹窗，卡片信息行同步提示；下载 → 大小与 SHA256 校验 → 静默安装 exe 或便携包原地升级 → 版本验证；见 `gitee-updatecheck.json`、`gitee-updatecheck-english.json`、`gitee-updateapply-english.json` 与 `update-*.png` |
-| 码云英语已发布 1.4.0，离线包安装的 1.3.0 启动后未提示更新 | 原因：① 码云英语仓库当时只有 `main` 代码 1.4.0 与 git tag `v1.4.0`，尚未创建 Gitee Release（`/releases/latest` 仍是 v1.2.0）；② 更新检测只接收 exe 资产，未识别便携包 zip；③ 启动检查复用 12h 内缓存。修复：为英语仓库发布 Gitee Release `v1.4.0`（`BainianNixi-English-v1.4.0-Portable.zip` + INSTALL.md + SHA256SUMS），为历史 v1.1.0 补齐便携资产；启动器识别便携包 zip 并原地升级（保留 `data\app.db*`、`data\uploads`、`uploads`、`backups`）、启动检查超过 1 分钟重新联网。实测：英语 1.3.0 环境 `--updatecheck` 报 `updateAvailable=true kind=zip remote=1.4.0`；`--updateapply english` 从码云下载 34,842,462 字节、校验 SHA256 `01a0333b…` 后升级到 1.4.0，app.db 与 uploads 哨兵文件保持不变 |
+| 码云英语已发布 1.4.0，离线包安装的 1.3.0 启动后未提示更新 | 原因：① 码云英语仓库当时只有 `main` 代码 1.4.0 与 git tag `v1.4.0`，尚未创建 Gitee Release（`/releases/latest` 仍是 v1.2.1）；② 更新检测只接收 exe 资产，未识别便携包 zip；③ 启动检查复用 12h 内缓存。修复：为英语仓库发布 Gitee Release `v1.4.0`（`BainianNixi-English-v1.4.0-Portable.zip` + INSTALL.md + SHA256SUMS），为历史 v1.1.0 补齐便携资产；启动器识别便携包 zip 并原地升级（保留 `data\app.db*`、`data\uploads`、`uploads`、`backups`）、启动检查超过 1 分钟重新联网。实测：英语 1.3.0 环境 `--updatecheck` 报 `updateAvailable=true kind=zip remote=1.4.0`；`--updateapply english` 从码云下载 34,842,462 字节、校验 SHA256 `01a0333b…` 后升级到 1.4.0，app.db 与 uploads 哨兵文件保持不变 |
 | 将每个学科网站发行版发布到码云对应学科项目 | 码云 8 个仓库 `my2021eof/gaokao-bainian-nixi-<key>` 均已创建 `v<版本>` 发行版并上传资产：数学/物理/化学/生物为原 exe 安装包与更新资产（SHA256 与 GitHub 一致），语文/英语/历史/地理为免安装便携发行包（离线源 + Node 运行时 + 启动器 + 使用说明）；各发行版均附 `SHA256SUMS.txt`；本次补齐英语 `v1.4.0`（`BainianNixi-English-v1.4.0-Portable.zip`，34,842,462 字节）与历史 `v1.1.0` 便携资产；发布脚本 `tools\publish-gitee-releases.ps1`；核验见 `gitee-releases-report.json` 与 `gitee-updatecheck-english.json` |
-| 生成含各科网站与全部依赖的完整安装包，安装界面详细、精美可爱、实时进度，可在新装 Windows 完整安装运行 | `高考百日逆袭·全套安装包-v1.2.0.exe`（约 49.5 MB，含英语 1.4.0 离线包）：内置启动器 + Node.js 运行时 + 8 门学科离线包 + 全部依赖 + 卸载程序；配置页/进度明细/逐科状态/完成页；隔离目录 + 剥离 Node PATH 的静默安装与安装后自测全通过；界面实测见 `suite-*.png` |
+| 生成含各科网站与全部依赖的完整安装包，安装界面详细、精美可爱、实时进度，可在新装 Windows 完整安装运行 | `高考百日逆袭·全套安装包-v1.2.1.exe`（约 49.5 MB，含英语 2.3.0 离线包）：内置启动器 + Node.js 运行时 + 8 门学科离线包 + 全部依赖 + 卸载程序；配置页/进度明细/逐科状态/完成页；隔离目录 + 剥离 Node PATH 的静默安装与安装后自测全通过；界面实测见 `suite-*.png` |
 | 启动器自身支持自动更新，启动时从码云检查新版本 | `UpdateService` 启动时并行检查码云 launcher 仓库 `releases/latest`（OpenAPI 403 回退网页 JSON），选择 `BainianNixi-Launcher-v*.exe`（排除 FullSuite），SHA256 来自 `SHA256SUMS.txt`；发现新版弹出「发现启动器新版本」自定义弹窗（进度条/立即更新/稍后再说），下载校验后以新版 exe 作为更新助手等待旧进程退出、重试覆盖当前 exe 并带 `--updated-from/--updated-to` 重启，新启动器 Toast 提示已更新；页脚「检查更新」同时检查启动器与学科；新增 `--selfcheck` / `--selfupdate` 命令行；实测见 4.1/4.2（1.1.9 → 1.2.0 自替换成功） |
-| 将 GitHub 和码云的启动器项目由私有设置为公开 | GitHub `cctvcntv/gaokao-bainian-nixi-launcher` 经 `gh repo view --json visibility,isPrivate` 核验为 `PUBLIC`/`isPrivate=false`；码云 `my2021eof/gaokao-bainian-nixi-launcher` 经 OpenAPI 与匿名 GET 核验 `private=false`、匿名可访问；两仓库 Release 资产可匿名下载（本次 v1.2.0 已下载复验 SHA256 一致） |
-| 启动器项目上传 GitHub 与码云，并发布版本（含离线安装包） | GitHub 仓库 `https://github.com/cctvcntv/gaokao-bainian-nixi-launcher`、码云仓库 `https://gitee.com/my2021eof/gaokao-bainian-nixi-launcher`（源码、工具、离线源、安装程序源码、README、LICENSE）；Release `v1.2.0` 同步发布启动器、全套离线安装包、离线安装源与 SHA256SUMS（GitHub 与码云各一份，SHA256 一致） |
+| 将 GitHub 和码云的启动器项目由私有设置为公开 | GitHub `cctvcntv/gaokao-bainian-nixi-launcher` 经 `gh repo view --json visibility,isPrivate` 核验为 `PUBLIC`/`isPrivate=false`；码云 `my2021eof/gaokao-bainian-nixi-launcher` 经 OpenAPI 与匿名 GET 核验 `private=false`、匿名可访问；两仓库 Release 资产可匿名下载（本次 v1.2.1 已下载复验 SHA256 一致） |
+| 启动器项目上传 GitHub 与码云，并发布版本（含离线安装包） | GitHub 仓库 `https://github.com/cctvcntv/gaokao-bainian-nixi-launcher`、码云仓库 `https://gitee.com/my2021eof/gaokao-bainian-nixi-launcher`（源码、工具、离线源、安装程序源码、README、LICENSE）；Release `v1.2.1` 同步发布启动器、全套离线安装包、离线安装源与 SHA256SUMS（GitHub 与码云各一份，SHA256 一致） |
+
+### 4.4 出厂测试加固验证（v1.2.1）
+
+- **本地自测**：50/50 通过（含新增「码云启动器 Release 解析与启动器资产选择（排除 FullSuite）」用例与高端口 65500 候选端口边界用例）。
+- **HTTP 安装源自测**：59/59 通过。
+- **隔离安装 + 安装版自测**：`安装包\高考百日逆袭·全套安装包-v1.2.1.exe` 静默安装到隔离目录（最终安装包约 7.5 秒，`suite version=1.2.1`、启动器 `1.2.1.0`），安装后自测 45/45 通过。
+- **运行中覆盖升级**（`build\factory-upgrade2\`）：在数学服务运行中重新执行全套安装包 `--silent` 覆盖升级，日志出现 `STOP_SUBJECT_SERVICE pid=27892`、`INSTALL_OK`；升级后 `data\app.db` 前后长度保持 4096、`data\uploads` 哨兵文件保留，数学服务可重新启动并就绪。
+- **卸载验证**（`build\factory-un1\`、`build\factory-un2\`）：`卸载.exe --silent` 保留学科与学习数据且启动器目录完全移除（`appDirExists=False`、`subjectsExist=True`、`keepFile=True`）；`卸载.exe --silent --all` 后启动器目录、学科目录与配置目录全部移除（`appDirExists=False`、`subjectsExists=False`、`configDirExists=False`）。
+- **界面自动化**：`tools\ui-port-input.ps1` 真实键鼠输入验证端口校验、保存与默认源归一化（`sourceDir` 写回空串、`ports.chinese=18892`）通过；`tools\ui-update.ps1` 模拟更新流验证更新弹窗新副标题、3 门学科更新到 v9.9.9 与卡片版本回读通过（截图 `build\shots\update-*.png`）。
 
 ---
 

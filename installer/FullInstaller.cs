@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Management;
 using System.Reflection;
 using System.Text;
 using System.Threading;
@@ -54,7 +55,7 @@ namespace BainianSetup
     /// <summary>全套安装引擎：释放启动器/Node 运行时/8 门学科离线包，可选预装八门学科并保留学习数据。</summary>
     public static class InstallerEngine
     {
-        public const string SuiteVersion = "1.2.0";
+        public const string SuiteVersion = "1.2.1";
         public const string SuiteName = "高考百日逆袭 · 全套安装程序";
         public const string LauncherExeName = "百日逆袭启动器.exe";
         public const string UninstallerName = "卸载.exe";
@@ -146,8 +147,15 @@ namespace BainianSetup
                 }
                 if (subjects.Count == 0) throw new Exception("安装包内的学科清单为空");
 
+                string subjectsRoot = (o.SubjectsRoot ?? "").Trim().Length > 0
+                    ? Path.GetFullPath(o.SubjectsRoot.Trim()).TrimEnd('\\')
+                    : DefaultSubjectsRoot;
+                if (subjectsRoot.Length <= 3 || string.Equals(subjectsRoot, Path.GetPathRoot(subjectsRoot), StringComparison.OrdinalIgnoreCase)) throw new Exception("学科安装目录无效");
+
                 Directory.CreateDirectory(targetDir);
                 KillLauncherInDir(targetDir);
+                // 升级安装前先停止占用启动器运行时/学科目录的服务，避免覆盖文件时被占用
+                StopSubjectServices(targetDir, subjectsRoot);
 
                 long step1Total = 0;
                 long step2Total = 0;
@@ -160,6 +168,14 @@ namespace BainianSetup
                         if (rel.StartsWith("launcher/源/")) step2Total += e.Length;
                         else step1Total += e.Length;
                     }
+                }
+                long freeTarget = 0;
+                try { freeTarget = new DriveInfo(Path.GetPathRoot(targetDir)).AvailableFreeSpace; }
+                catch { }
+                long needEstimate = step1Total + step2Total + (o.Preinstall ? subjects.Count * 25L * 1024 * 1024 : 0) + 10L * 1024 * 1024;
+                if (freeTarget > 0 && freeTarget < needEstimate)
+                {
+                    throw new Exception("磁盘空间不足：安装约需 " + FormatMB(needEstimate) + "，目标磁盘可用 " + FormatMB(freeTarget));
                 }
                 Report(ui, 1, "正在准备安装环境…", "待释放文件约 " + FormatMB(step1Total + step2Total) + " · 无需联网");
                 ui.Stage(0, 2, "安装环境就绪");
@@ -246,7 +262,6 @@ namespace BainianSetup
                 ui.Stage(2, 2, "已释放 " + subjects.Count + " 门学科离线安装包");
 
                 // ---------- 3) 部署学科网站 ----------
-                string subjectsRoot = Path.GetFullPath(o.SubjectsRoot.Trim()).TrimEnd('\\');
                 if (o.Preinstall)
                 {
                     ui.Stage(3, 1, "正在部署学科网站…");
@@ -562,6 +577,49 @@ namespace BainianSetup
             return "";
         }
 
+        /// <summary>停止正在使用启动器运行时或学科目录的本产品 node.exe 服务进程（不影响系统其他 Node 程序）。</summary>
+        private static void StopSubjectServices(string launcherDir, string subjectsRoot)
+        {
+            try
+            {
+                string launcherFull = Path.GetFullPath(launcherDir).TrimEnd('\\') + "\\";
+                string subjectsFull = Path.GetFullPath(subjectsRoot).TrimEnd('\\') + "\\";
+                string runtimeNode = Path.GetFullPath(Path.Combine(launcherDir, "runtime", "node.exe"));
+                int killed = 0;
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher("SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name='node.exe'"))
+                {
+                    foreach (ManagementBaseObject mo in searcher.Get())
+                    {
+                        try
+                        {
+                            string exePath = (Convert.ToString(mo["ExecutablePath"]) ?? "").Replace('/', '\\');
+                            string cmd = (Convert.ToString(mo["CommandLine"]) ?? "").Replace('/', '\\');
+                            bool ours = false;
+                            if (exePath.Length > 0 && exePath.StartsWith(subjectsFull, StringComparison.OrdinalIgnoreCase)) ours = true;
+                            else if (exePath.Length > 0 && exePath.StartsWith(launcherFull, StringComparison.OrdinalIgnoreCase)) ours = true;
+                            else if (exePath.Length > 0 && string.Equals(exePath, runtimeNode, StringComparison.OrdinalIgnoreCase)) ours = true;
+                            if (!ours && cmd.IndexOf(subjectsFull, StringComparison.OrdinalIgnoreCase) >= 0) ours = true;
+                            if (!ours) continue;
+                            int pid = Convert.ToInt32(mo["ProcessId"]);
+                            using (Process p = Process.GetProcessById(pid))
+                            {
+                                p.Kill();
+                                p.WaitForExit(2500);
+                                killed++;
+                                Log("STOP_SUBJECT_SERVICE pid=" + pid);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                if (killed > 0) Thread.Sleep(400);
+            }
+            catch (Exception ex)
+            {
+                Log("STOP_SUBJECT_WARN " + ex.Message);
+            }
+        }
+
         private static void KillLauncherInDir(string targetDir)
         {
             try
@@ -586,23 +644,21 @@ namespace BainianSetup
 
         private static void PreserveDataFiles(string oldTarget, string stagingNew)
         {
-            try
+            string oldData = Path.Combine(oldTarget, "data");
+            if (!Directory.Exists(oldData)) return;
+            string newData = Path.Combine(stagingNew, "data");
+            Directory.CreateDirectory(newData);
+            foreach (string name in new string[] { "app.db", "app.db-wal", "app.db-shm" })
             {
-                string oldData = Path.Combine(oldTarget, "data");
-                if (!Directory.Exists(oldData)) return;
-                string newData = Path.Combine(stagingNew, "data");
-                Directory.CreateDirectory(newData);
-                foreach (string name in new string[] { "app.db", "app.db-wal", "app.db-shm" })
-                {
-                    string src = Path.Combine(oldData, name);
-                    if (File.Exists(src)) File.Copy(src, Path.Combine(newData, name), true);
-                }
-                string upSrc = Path.Combine(oldData, "uploads");
-                if (Directory.Exists(upSrc)) CopyDir(upSrc, Path.Combine(newData, "uploads"));
-                string bkSrc = Path.Combine(oldData, "backups");
-                if (Directory.Exists(bkSrc)) CopyDir(bkSrc, Path.Combine(newData, "backups"));
+                string src = Path.Combine(oldData, name);
+                if (!File.Exists(src)) continue;
+                try { File.Copy(src, Path.Combine(newData, name), true); }
+                catch (Exception ex) { throw new Exception("保留学习数据失败（" + name + "）：" + ex.Message); }
             }
-            catch { }
+            string upSrc = Path.Combine(oldData, "uploads");
+            if (Directory.Exists(upSrc)) CopyDir(upSrc, Path.Combine(newData, "uploads"));
+            string bkSrc = Path.Combine(oldData, "backups");
+            if (Directory.Exists(bkSrc)) CopyDir(bkSrc, Path.Combine(newData, "backups"));
         }
 
         private static void CopyDir(string src, string dst)
@@ -610,7 +666,8 @@ namespace BainianSetup
             Directory.CreateDirectory(dst);
             foreach (string f in Directory.GetFiles(src))
             {
-                try { File.Copy(f, Path.Combine(dst, Path.GetFileName(f)), true); } catch { }
+                try { File.Copy(f, Path.Combine(dst, Path.GetFileName(f)), true); }
+                catch (Exception ex) { throw new Exception("保留学习数据失败（" + Path.GetFileName(f) + "）：" + ex.Message); }
             }
             foreach (string d in Directory.GetDirectories(src))
             {

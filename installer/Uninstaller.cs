@@ -200,12 +200,13 @@ namespace BainianSetup
                 {
                     DeleteDir(d);
                 }
-                // 延迟删除自身与目录
-                string cmdArgs = "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + dir + "\"";
+                // 延迟删除自身与目录；工作目录必须离开待删目录，否则 cmd 自身占用目录导致 rmdir 失败
+                string cmdArgs = "/c ping 127.0.0.1 -n 3 >nul & rmdir /s /q \"" + dir + "\"";
                 ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", cmdArgs);
                 psi.CreateNoWindow = true;
                 psi.UseShellExecute = false;
                 psi.WindowStyle = ProcessWindowStyle.Hidden;
+                psi.WorkingDirectory = Path.GetTempPath();
                 Process.Start(psi);
             }
             catch { }

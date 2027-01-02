@@ -110,7 +110,8 @@ namespace BainianLauncher
                     if (!list.Contains(p)) list.Add(p);
                 }
             }
-            for (int p = preferred + 100; p <= preferred + 140; p++)
+            int fallbackEnd = Math.Min(65535, preferred + 140);
+            for (int p = preferred + 100; p <= fallbackEnd; p++)
             {
                 if (!list.Contains(p)) list.Add(p);
             }

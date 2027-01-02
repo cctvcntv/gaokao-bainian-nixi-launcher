@@ -245,9 +245,21 @@ namespace BainianLauncher
                 if (rt.Status == SubjectStatus.Running) restartNeeded = true;
             }
 
+            // 若填写的正是启动器默认离线源目录，则存为空串，保留“随启动器目录移动”的默认语义
+            try
+            {
+                string defSrc = Path.GetFullPath(AppEnv.DefaultSourceDir).TrimEnd('\\');
+                if (src.Length > 0 && string.Equals(Path.GetFullPath(src).TrimEnd('\\'), defSrc, StringComparison.OrdinalIgnoreCase)) src = "";
+            }
+            catch { }
+
             bool prevCheck = _core.Config.CheckUpdatesOnStartup;
             _core.SaveConfig(src, http, _settingsCheckUpdates, overrides);
-            if (_settingsCheckUpdates && !prevCheck) _update.StartCheck(false);
+            if (_settingsCheckUpdates && !prevCheck)
+            {
+                _update.StartCheck(false);
+                _update.StartLauncherStartupCheck();
+            }
             CloseSettingsModal();
             if (restartNeeded) _core.AddToast("ok", "设置已保存；端口变更需重启对应学科后生效");
             else _core.AddToast("ok", "设置已保存，正在刷新安装源…");

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T05:38:00.673Z",
+  "generatedAt": "2027-01-02T12:11:58.212Z",
   "note": "高考百日逆袭 · 学科离线安装包清单（启动器读取）",
   "subjects": {
     "chinese": {
@@ -9,8 +9,8 @@
       "version": "1.0.0",
       "file": "chinese-1.0.0.zip",
       "size": 1692492,
-      "sha256": "9af2a128e0fa5979a1765db59cbf70662d07222a588b26b2ead5cf31d2f9921e",
-      "packedAt": "2026-12-30T05:38:01.509Z"
+      "sha256": "260523bf44df4dcc288d195eb399922fb69601a0e4bc39573aae12aa9c14fb89",
+      "packedAt": "2027-01-02T12:11:59.561Z"
     },
     "math": {
       "name": "数学",
@@ -18,17 +18,17 @@
       "version": "1.5.1",
       "file": "math-1.5.1.zip",
       "size": 3416381,
-      "sha256": "7ee6589423aced5968daf2fc0d7a344a50c82dc7aaef82cb833d765ab0aa59eb",
-      "packedAt": "2026-12-30T05:38:02.431Z"
+      "sha256": "639a07d9a260ba99f649387b347f845caab9dc21411a411baf473b13ca9fac8b",
+      "packedAt": "2027-01-02T12:12:00.977Z"
     },
     "english": {
       "name": "英语",
       "packageName": "gaokao-100-english",
-      "version": "1.4.0",
-      "file": "english-1.4.0.zip",
-      "size": 1734710,
-      "sha256": "f34901c13fbcb066ac1b9c63a28f3a81ccb9afc9dd1aabfe6fd62aec66ce2968",
-      "packedAt": "2026-12-30T05:38:03.082Z"
+      "version": "2.3.0",
+      "file": "english-2.3.0.zip",
+      "size": 1761565,
+      "sha256": "2853ca140b92f1112447983a484bf4a65d9208fb3a7b687f2d08b8b498aae09d",
+      "packedAt": "2027-01-02T12:12:01.949Z"
     },
     "physics": {
       "name": "物理",
@@ -36,8 +36,8 @@
       "version": "1.2.0",
       "file": "physics-1.2.0.zip",
       "size": 3421706,
-      "sha256": "269d56c80525e1ca0e2dc15f848a928cb11181d7dfc7028798e667f4ce4a2fc4",
-      "packedAt": "2026-12-30T05:38:03.956Z"
+      "sha256": "5227393855ab7b83d9eb1e66f685d5317660fd4b7a28b166f36276880edd7a97",
+      "packedAt": "2027-01-02T12:12:03.357Z"
     },
     "chemistry": {
       "name": "化学",
@@ -45,8 +45,8 @@
       "version": "1.0.0",
       "file": "chemistry-1.0.0.zip",
       "size": 3441857,
-      "sha256": "c4dca0db55281dfbf393601a059d7d63883ffb1fecde2d316c6f3e2b87cf41cf",
-      "packedAt": "2026-12-30T05:38:04.754Z"
+      "sha256": "cf68713e129f37f7986084bd6ab81252771f15a05f66132b2a8bbb7fa70fcfbe",
+      "packedAt": "2027-01-02T12:12:04.914Z"
     },
     "biology": {
       "name": "生物",
@@ -54,8 +54,8 @@
       "version": "1.1.0",
       "file": "biology-1.1.0.zip",
       "size": 3089335,
-      "sha256": "1866be12c95ecae42dfa00ff67ec4e923881b9d8785d8076f0891675addf7509",
-      "packedAt": "2026-12-30T05:38:05.541Z"
+      "sha256": "49c8b21afe869eb3360d93b11fe55e7109dd565fcb3c2f2f26f5b171350f296c",
+      "packedAt": "2027-01-02T12:12:06.177Z"
     },
     "geography": {
       "name": "地理",
@@ -63,8 +63,8 @@
       "version": "1.1.0",
       "file": "geography-1.1.0.zip",
       "size": 1731545,
-      "sha256": "2e0ef741220d56d700b162d42443776e15fe95510d834c20bd9fcb0bcc107d34",
-      "packedAt": "2026-12-30T05:38:06.157Z"
+      "sha256": "e9158f354f00e64c2a278194e8fc4e057ea6e27b0807e52b063af116ff60b9d4",
+      "packedAt": "2027-01-02T12:12:07.691Z"
     },
     "history": {
       "name": "历史",
@@ -72,8 +72,8 @@
       "version": "1.1.0",
       "file": "history-1.1.0.zip",
       "size": 1721562,
-      "sha256": "62789b165cccd2a2e4ce97eb5e6ca54106465f02b0a72f7e4ba28a84f1ccf92f",
-      "packedAt": "2026-12-30T05:38:06.803Z"
+      "sha256": "7320b57f106e80be1a3ac9e469268a906b163ecff70f0308db14a4b12f95ded2",
+      "packedAt": "2027-01-02T12:12:09.183Z"
     }
   }
 }

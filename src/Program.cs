@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("高考百日逆袭学习启动器：一键安装部署、启动/停止本地学科网站并打开学习")]
 [assembly: AssemblyCompany("乐呵")]
 [assembly: AssemblyProduct("高考百日逆袭 · 学习启动器")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyFileVersion("1.2.1.0")]
 
 namespace BainianLauncher
 {
@@ -117,6 +117,19 @@ namespace BainianLauncher
                 }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                // 启动时顺带清理上次自更新遗留的临时副本（被占用的文件跳过，下次启动再清）
+                try
+                {
+                    string selfTmp = Path.Combine(Path.GetTempPath(), "BainianNixiSelfUpdate");
+                    if (Directory.Exists(selfTmp))
+                    {
+                        foreach (string f in Directory.GetFiles(selfTmp))
+                        {
+                            try { File.Delete(f); } catch { }
+                        }
+                    }
+                }
+                catch { }
                 LauncherCore core = new LauncherCore();
                 core.StartBackgroundMonitor();
                 if (updatedTo.Length > 0)

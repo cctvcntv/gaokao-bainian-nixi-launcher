@@ -110,6 +110,7 @@ namespace BainianLauncher
 
         private long _lastFingerprint;
         private int _tickCount;
+        private bool _restartingForUpdate;
 
         private void OnTick()
         {
@@ -180,6 +181,7 @@ namespace BainianLauncher
             if (_update.LauncherRestartPending)
             {
                 _update.LauncherRestartPending = false;
+                _restartingForUpdate = true;
                 _timer.Stop();
                 Close();
                 return;
@@ -976,7 +978,7 @@ namespace BainianLauncher
             bool updating = false;
             foreach (SubjectRuntime rt in _core.Subjects) if (rt.IsUpdating) updating = true;
             bool launcherUpdating = _update != null && _update.LauncherApplying;
-            if (_core.AnyInstalling || updating || launcherUpdating)
+            if (!_restartingForUpdate && (_core.AnyInstalling || updating || launcherUpdating))
             {
                 DialogResult dr = MessageBox.Show(this, "有学科正在安装或更新，或启动器正在更新，确定要退出吗？\r\n退出后本次操作将中断，稍后重新操作即可。", "高考百日逆袭 · 学习启动器", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dr != DialogResult.Yes)
